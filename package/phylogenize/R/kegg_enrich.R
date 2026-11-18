@@ -38,25 +38,22 @@ multi.kegg.enrich <- function(sigs, signs, pid_to_ko, dirxn=1,
           })
           dplyr::bind_rows(all_cutoffs)
       })
-  out <- tryCatch({
-      # Put together and add direction of enrichment
-      dplyr::bind_rows(enrichment_tbls) %>% 
-          tidyr::separate_wider_delim(cols = GeneRatio,
-                                      delim = "/",
-                                      names = c("GeneNum",
-                                                "GeneDenom")) %>%
-          tidyr::separate_wider_delim(cols = BgRatio,
-                                      delim = "/",
-                                      names = c("BgRatioNum",
-                                                "BgRatioDenom")) %>%
-          dplyr::mutate(enr.estimate =
-                            (as.numeric(GeneNum) / as.numeric(GeneDenom)) /
-                            (as.numeric(BgRatioNum) / as.numeric(BgRatioDenom)))
-  }, error = function(e) {
-    message("An error occurred: ", e$message)
-    return(NULL)
-  })
-  return(out)
+  enrichment_tbl <- dplyr::bind_rows(enrichment_tbls)
+  if (nrow(enrichment_tbl) == 0) {
+      return(NULL)
+  }
+  enrichment_tbl %>%
+      tidyr::separate_wider_delim(cols = GeneRatio,
+                                  delim = "/",
+                                  names = c("GeneNum",
+                                            "GeneDenom")) %>%
+      tidyr::separate_wider_delim(cols = BgRatio,
+                                  delim = "/",
+                                  names = c("BgRatioNum",
+                                            "BgRatioDenom")) %>%
+      dplyr::mutate(enr.estimate =
+                        (as.numeric(GeneNum) / as.numeric(GeneDenom)) /
+                        (as.numeric(BgRatioNum) / as.numeric(BgRatioDenom)))
 }
 
 tested.kegg.background <- function(sn, pid_to_ko) {

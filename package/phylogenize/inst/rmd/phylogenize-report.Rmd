@@ -340,8 +340,9 @@ All pathways/modules returned are significant at an FDR of 25%. "Strong", "Med",
 and "Weak" refer to per-gene significance cutoffs of 5%, 10%, and 25%,
 respectively.
 
-```{r enrichment_tables, warning = FALSE, message = FALSE, echo=FALSE, cache=FALSE, results='axsis'}
-do_enrichment <- (("enr_tbls" %in% names(core)) && !(is.null(core[["enr_tbls"]])))
+```{r enrichment_tables, warning = FALSE, message = FALSE, echo=FALSE, cache=FALSE, results='asis'}
+do_enrichment <- (("enr_tbls" %in% names(core)) &&
+                 !is.null(core[["enr_tbls"]]) && nrow(core[["enr_tbls"]]) > 0)
 if (do_enrichment) {
     table <- phylogenize::getClinDT(core[["enr_tbls"]]) |>
         DT::formatStyle(
@@ -354,10 +355,18 @@ if (do_enrichment) {
             digits=2
         )
     table
+} else if (!("enr_tbls" %in% names(core))) {
+    cat("Enrichment analysis was not requested.\n\n")
 } else {
-    pz.message(
-        "Skipping enrichment as tables could not be found in provided object",
-        .opts=opts
+    cat(
+        "No KEGG enrichment results are available for this run. ",
+        "This can occur when no significant genes in the tested effect ",
+        "direction have KEGG annotations, or no pathways or modules pass ",
+        "the enrichment filters.\n\n",
+        "Other completed results are still available in this report, ",
+        "including phenotype calculations, any completed gene-association ",
+        "results, and their output files.\n\n",
+        sep=""
     )
 }
 ```

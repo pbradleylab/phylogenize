@@ -534,6 +534,10 @@ get_enrichment_tbls <- function(signif,
     opts <- pz.resolve.options(..., .opts=.opts)
     pretty.enr.tbl <- NULL
     enr.overlap <- NULL
+    completed_results_note <- paste0(
+        "Other completed results are still available in the report, ",
+        "including phenotype calculations and gene-association results."
+    )
     kegg_cache_path <- kegg_cache_file
     if (!grepl("^(/|[A-Za-z]:[/\\\\])", kegg_cache_path)) {
         kegg_cache_path <- file.path(opts("out_dir"), kegg_cache_path)
@@ -576,15 +580,38 @@ get_enrichment_tbls <- function(signif,
                              conditionMessage(e)))
         })
     }
-    enrichment.tbl <- multi.kegg.enrich(signif,
-                                        signs,
-                                        pz.db$gene.to.fxn,
-                                        kegg_pw = kegg_pw_data,
-                                        kegg_mod = kegg_mod_data)
+    enrichment_failed <- FALSE
+    enrichment.tbl <- tryCatch(
+        multi.kegg.enrich(signif,
+                          signs,
+                          pz.db$gene.to.fxn,
+                          kegg_pw=kegg_pw_data,
+                          kegg_mod=kegg_mod_data),
+        error=function(e) {
+            enrichment_failed <<- TRUE
+            pz.warning(paste0(
+                "KEGG enrichment could not be completed: ",
+                conditionMessage(e), "\n", completed_results_note
+            ), .opts=opts)
+            NULL
+        }
+    )
     pz.message(paste0(
         "  .....Raw enrichment rows: ",
         ifelse(is.null(enrichment.tbl), 0, nrow(enrichment.tbl))
     ))
+    if (enrichment_failed) {
+        return(NULL)
+    }
+    if (is.null(enrichment.tbl) || nrow(enrichment.tbl) == 0) {
+        pz.message(paste0(
+            "No KEGG enrichment was found. This can occur when no significant ",
+            "genes in the tested effect direction have KEGG annotations, or ",
+            "when no pathways or modules can be tested. ",
+            completed_results_note
+        ), .opts=opts)
+        return(NULL)
+    }
     if (!is.null(enrichment.tbl)) {
         enrichment.tbl <- normalize_enrichment_gene_ids(enrichment.tbl)
         enrichment.tbl <- dplyr::filter(enrichment.tbl,
@@ -593,6 +620,13 @@ get_enrichment_tbls <- function(signif,
             "  .....Filtered enrichment rows: ",
             nrow(enrichment.tbl)
         ))
+        if (nrow(enrichment.tbl) == 0) {
+            pz.message(paste0(
+                "No significant KEGG enrichment was found: no pathways or ",
+                "modules passed the enrichment filters (q-value <= 0.25 and ",
+                "enrichment estimate > 1). ", completed_results_note
+            ), .opts=opts)
+        }
         pretty.enr.tbl <- dplyr::select(enrichment.tbl,
                                         taxon,
                                         cutoff,
