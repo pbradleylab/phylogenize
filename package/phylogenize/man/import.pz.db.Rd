@@ -4,15 +4,19 @@
 \alias{import.pz.db}
 \title{Import the data necessary for *phylogenize* analysis.}
 \usage{
-import.pz.db(..., .opts = NULL)
+import.pz.db(..., .opts = NULL, abd.meta = NULL)
 }
 \arguments{
 \item{.opts}{Internal resolved options object.}
+
+\item{abd.meta}{Optional processed abundance matrix and metadata. When supplied,
+sample PD is calculated on reference trees at the selected taxonomic level,
+before filtering for association testing.}
 }
 \value{
 A list of the data objects required to perform a *phylogenize*
     analysis, with components \code{gene.presence}, \code{trees},
-    \code{taxonomy}, \code{g.mappings}, and \code{gene.to.fxn}.
+    \code{taxonomy}, \code{g.mappings}, \code{gene.to.fxn}, and \code{sample_pd}.
 }
 \description{
 \code{import.pz.db} decides based on resolved options which data files to
