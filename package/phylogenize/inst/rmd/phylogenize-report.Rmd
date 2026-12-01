@@ -333,18 +333,8 @@ if (is.null(signif_genes)) {
 
 ## Gene-level phylogenetic diversity
 
-Relative PD describes the distribution of each significant gene across the
-species tree. It is the branch length of the subtree connecting species carrying
-the gene, divided by the total branch length of the tested tree. Gene presence
-uses `gene_min_frac`; the calculation always follows gene presence, rather than
-switching to absence when the gene is common. A single carrier has relative PD
-zero. Carrier counts and fractions are included because PD also depends on the
-number of species carrying a gene.
-
-The table includes all significant genes passing the existing presence/absence
-filters. The `selected` column identifies genes chosen for the plots below using
-`gene_plot_pd`, `gene_plot_ids`, and `gene_plot_max`. These settings only select
-plots; association statistics and enrichment results are unchanged.
+Relative PD summarizes the phylogenetic spread of each significant gene;
+carrier counts and plot selections are shown in the table.
 
 ```{r gene_pd_table, echo=FALSE, warning=FALSE, message=FALSE, cache=FALSE}
 gene_pd <- NULL
@@ -384,13 +374,6 @@ if (!is.null(gene_pd)) {
 
 ### Selected gene trees
 
-The inner ring shows the phenotype; the outer ring shows gene presence in black
-and absence in white. Trees within a taxon share the same layout, and phenotype
-colors use a common scale. Up to `r opts('gene_plot_max')` genes per taxon and
-effect direction are shown, ordered by q-value and then effect magnitude. Hover
-over a tree tip to see the species name. Search by taxon or gene to find plots
-across all pages. Each plot can be saved as PNG, SVG, or PDF.
-
 ```{r gene_pd_plots, echo=FALSE, warning=FALSE, message=FALSE, results='asis', fig.width=8, fig.height=8, cache=FALSE}
 if (!opts('skip_graphs') && !is.null(gene_pd)) {
     selected_genes <- gene_pd[gene_pd$selected, ]
@@ -414,13 +397,14 @@ if (!opts('skip_graphs') && !is.null(gene_pd)) {
             number <- number + 1
             g <- genes[i, ]
             subtitle <- paste(
+                paste(strwrap(g$description, width=65), collapse="\n"),
+                paste0(tools::toTitleCase(opts('taxon_level')), ": ", tn),
                 sprintf("%s; q=%.2g; effect=%.2g; relative PD=%.3g; carriers=%d/%d",
                         g$direction, g$q.value, g$effect.size, g$relative_pd,
-                        g$n_present, g$n_species),
-                paste(strwrap(g$description, width=70), collapse="\n"), sep="\n")
+                        g$n_present, g$n_species), sep="\n")
             plot <- phylogenize:::double_ring(
                 tree, phenotype, pz.db$gene.presence[[tn]][g$gene, ],
-                pheno.scale, name=paste(tn, g$gene, sep=": "), desc=subtitle,
+                pheno.scale, name=paste("Gene:", g$gene), desc=subtitle,
                 taxonomy=pz.db$taxonomy, .opts=opts)
             phylogenize:::print.gene.ring(plot, tn, g$gene, number, .opts=opts)
         }

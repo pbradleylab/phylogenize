@@ -602,7 +602,9 @@ double_ring <- function(tree, phenotype, gene, scale, name="", desc="", taxonomy
         pheno_scale +
         ggplot2::scale_alpha_manual(name="Gene presence",
                                     values=c(Absent=0, Present=1), drop=FALSE) +
-        ggplot2::ggtitle(name, subtitle=desc)
+        ggplot2::ggtitle(name, subtitle=desc) +
+        ggplot2::theme(plot.title=ggplot2::element_text(size=18, face="bold"),
+                        plot.subtitle=ggplot2::element_text(size=11))
 }
 
 #' Escape report labels used in HTML text and attributes.
