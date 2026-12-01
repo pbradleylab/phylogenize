@@ -570,7 +570,7 @@ double_ring <- function(tree, phenotype, gene, scale, name="", desc="", taxonomy
         tips$pheno <- 100 * logistic(tips$pheno)
         limits <- 100 * logistic(limits)
         pheno_scale <- ggplot2::scale_fill_gradient(
-            name="Prevalence (%)", low=scale$colors['low.col'],
+            name="Frequency (%)", low=scale$colors['low.col'],
             high=scale$colors['high.col'], limits=limits, oob=scales::squish)
     } else {
         pheno_scale <- ggplot2::scale_fill_gradient2(
