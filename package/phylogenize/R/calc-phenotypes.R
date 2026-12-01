@@ -26,7 +26,7 @@ data_to_phenotypes <- function(save_data=FALSE, ..., .opts=NULL) {
     ), level=2)
     pz.message("  B) Read in user-supplied data and metadata")
     # Read in trees, gene presence/absence, taxonomy
-    pz.db <- import.pz.db(..., .opts=opts, abd.meta=abd.meta)
+    pz.db <- import.pz.db(..., .opts=opts)
     pz.message(paste0(
         "  .....Database loaded with ",
         length(pz.db$trees),
@@ -90,52 +90,6 @@ data_to_phenotypes <- function(save_data=FALSE, ..., .opts=NULL) {
     ))
     # otherwise, don't need to save the original data beyond this point
     return(list(pz.db=pz.db, phenotype_results=phenotype_results))
-}
-
-#' Calculate sample diversity on the original, rooted reference trees.
-#'
-#' Branches shared by several observed species are counted only once. Keep
-#' the supplied root, even when all observed species belong to one subclade.
-#' @noRd
-calc.sample.pd <- function(abd.meta, trees, ..., .opts=NULL) {
-    opts <- pz.resolve.options(..., .opts=.opts)
-    samples <- colnames(abd.meta$mtx)
-    metadata <- abd.meta$metadata[match(samples,
-                                       abd.meta$metadata[[opts('sample_column')]]),
-                                  , drop=FALSE]
-    pd <- lapply(names(trees), function(tn) {
-        tr <- trees[[tn]]
-        if (!ape::is.rooted(tr) || is.null(tr$edge.length) ||
-            any(!is.finite(tr$edge.length)) || any(tr$edge.length < 0)) {
-            pz.warning(paste0("Skipping Faith's PD for ", tn,
-                              ": a rooted tree with finite, nonnegative ",
-                              "branch lengths is required"), .opts=opts)
-            return(NULL)
-        }
-        species <- intersect(tr$tip.label, rownames(abd.meta$mtx))
-        present <- abd.meta$mtx[species, , drop=FALSE] > 0
-        # Each non-root node identifies its incoming branch. Cache the paths
-        # once per tree; do not construct a dense species-by-species matrix.
-        edge_index <- integer(length(tr$tip.label) + tr$Nnode)
-        edge_index[tr$edge[, 2]] <- seq_len(nrow(tr$edge))
-        paths <- ape::nodepath(tr)[match(species, tr$tip.label)]
-        paths <- lapply(paths, function(nodes) {
-            edge_index[nodes[-1]]
-        })
-        faith_pd <- vapply(seq_along(samples), function(i) {
-            edges <- unique(unlist(paths[which(present[, i])],
-                                    use.names=FALSE))
-            sum(tr$edge.length[edges])
-        }, numeric(1))
-        data.frame(sample=samples,
-                   environment=metadata[[opts('env_column')]],
-                   dataset=metadata[[opts('dset_column')]],
-                   taxon=tn,
-                   taxon_level=opts('taxon_level'),
-                   faith_pd=faith_pd,
-                   n_species=as.numeric(Matrix::colSums(present)))
-    })
-    dplyr::bind_rows(pd)
 }
 
 #' Quantile-normalize phenotype. Wraps the function `quant_norm()`.

@@ -359,13 +359,9 @@ read.abd.metadata.tabular <- function(..., .opts=NULL) {
 #' }
 #' @return A list of the data objects required to perform a *phylogenize*
 #'     analysis, with components \code{gene.presence}, \code{trees},
-#'     \code{taxonomy}, \code{g.mappings}, \code{gene.to.fxn}, and
-#'     \code{sample_pd}.
-#' @param abd.meta Optional processed abundance matrix and metadata. When
-#'     supplied, sample PD is calculated on reference trees at the selected
-#'     taxonomic level, before filtering for association testing.
+#'     \code{taxonomy}, \code{g.mappings}, and \code{gene.to.fxn}.
 #' @export
-import.pz.db <- function(..., .opts=NULL, abd.meta=NULL) {
+import.pz.db <- function(..., .opts=NULL) {
     opts <- pz.resolve.options(..., .opts=.opts)
     db_csv <- file.path(opts('data_dir'), "databases.csv")
     pz.message(paste0("  .....Reading database index: ", db_csv), level=2)
@@ -510,13 +506,6 @@ import.pz.db <- function(..., .opts=NULL, abd.meta=NULL) {
         ))
     }
     
-    # Keep each taxon's reference root fixed before filtering for testing.
-    sample_pd <- NULL
-    if (!is.null(abd.meta)) {
-        pz.message("  .....Calculating Faith's PD per sample and taxon")
-        sample_pd <- calc.sample.pd(abd.meta, trees, .opts=opts)
-    }
-
     # filter based on the minimum number of observations
     pz.message("  .....Filter based on the minimum number of observations")
     gene.presence <- above_minimum_genes(gene.presence, trees, .opts=opts)
@@ -534,8 +523,7 @@ import.pz.db <- function(..., .opts=NULL, abd.meta=NULL) {
     return(list(gene.presence = gene.presence,
                 trees = trees,
                 taxonomy = taxonomy,
-                gene.to.fxn = gene.to.fxn,
-                sample_pd = sample_pd))
+                gene.to.fxn = gene.to.fxn))
 }
 
 #' Clean up imported database.

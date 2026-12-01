@@ -101,110 +101,6 @@ for (i in 1:length(o)) {
 ```
 </details>
 
-# Sample Phylogenetic Diversity
-
-Faith's PD is the sum of the reference-tree branch lengths connecting the species
-detected in a sample to the reference root. Shared branches are counted once;
-abundance is not used as a weight. Values are calculated separately for each
-taxon at the selected taxonomic level (`r opts('taxon_level')`), before trees are
-filtered for association testing. Only species matching reference tips contribute
-to PD and species richness. Samples with no detected species in a taxon have PD
-and richness equal to zero.
-
-Units follow the database branch lengths (RED units for RED-normalized databases).
-These are observed values without rarefaction or correction for species richness.
-Compare samples within a taxon using the same reference database and taxonomic
-level.
-
-```{r sample_pd_table, echo=FALSE, warning=FALSE, message=FALSE, cache=FALSE}
-sample_pd <- core[["list_pheno"]][["pz.db"]][["sample_pd"]]
-if (!is.null(sample_pd) && nrow(sample_pd) > 0) {
-    write.csv(sample_pd,
-              file=file.path(opts('out_dir'), "sample-pd.csv"),
-              row.names=FALSE)
-    phylogenize::getClinDT(sample_pd)
-} else {
-    cat("Sample PD is unavailable in this result object. Re-run the analysis ",
-        "to calculate it from the original reference trees.")
-}
-```
-
-## Faith's PD by Environment {.tabset}
-
-Each point represents one sample. Categorical environments are summarized by
-boxplots; continuous environment variables are shown on a numeric axis.
-
-```{r sample_pd_environment, echo=FALSE, warning=FALSE, message=FALSE, results='asis', cache=FALSE}
-pd_plots <- list()
-richness_plots <- list()
-if (!opts('skip_graphs') && !is.null(sample_pd) && nrow(sample_pd) > 0) {
-    if (opts('categorical')) {
-        sample_pd$environment <- factor(sample_pd$environment)
-    }
-    taxa <- unique(sample_pd$taxon)
-    pages <- split(taxa, ceiling(seq_along(taxa) / 6))
-    for (page in seq_along(pages)) {
-        pd <- sample_pd[sample_pd$taxon %in% pages[[page]], ]
-        pd$text <- paste0("Sample: ", pd$sample,
-                          "<br>Environment: ", pd$environment,
-                          "<br>Dataset: ", pd$dataset,
-                          "<br>Taxon: ", pd$taxon,
-                          "<br>Faith's PD: ", signif(pd$faith_pd, 5),
-                          "<br>Species richness: ", pd$n_species)
-        p <- ggplot2::ggplot(pd,
-                             ggplot2::aes(environment, faith_pd,
-                                          colour=environment))
-        if (opts('categorical')) {
-            p <- p + ggplot2::geom_boxplot(outlier.shape=NA) +
-                ggplot2::geom_point(ggplot2::aes(text=text),
-                                     position=ggplot2::position_jitter(
-                                         width=0.15, height=0, seed=1))
-        } else {
-            p <- p + ggplot2::geom_point(ggplot2::aes(text=text))
-        }
-        p <- p + ggplot2::facet_wrap(~taxon, scales="free_y", ncol=2) +
-            ggplot2::labs(x=opts('env_column'),
-                           y="Faith's PD (reference branch length)",
-                           colour=opts('env_column')) +
-            ggplot2::theme_minimal()
-        height <- max(400, 250 * ceiling(length(pages[[page]]) / 2))
-        pd_plots[[page]] <- plotly::ggplotly(p, tooltip="text", height=height)
-
-        p <- ggplot2::ggplot(pd,
-                             ggplot2::aes(n_species, faith_pd,
-                                          colour=environment, text=text)) +
-            ggplot2::geom_point() +
-            ggplot2::facet_wrap(~taxon, scales="free", ncol=2) +
-            ggplot2::labs(x="Observed species richness",
-                           y="Faith's PD (reference branch length)",
-                           colour=opts('env_column')) +
-            ggplot2::theme_minimal()
-        richness_plots[[page]] <- plotly::ggplotly(p, tooltip="text", height=height)
-    }
-    phylogenize::knitPrintListPlots(
-        plotsList=pd_plots, generalLabel="samplePDEnvironment",
-        type="plotly", titles=paste("Page", seq_along(pd_plots)),
-        titleLevel=3
-    )
-}
-```
-
-## PD versus Species Richness {.tabset}
-
-Each point represents one sample, coloured by environment. PD usually increases
-with species richness; this plot provides context rather than a statistical
-correction for richness.
-
-```{r sample_pd_richness, echo=FALSE, warning=FALSE, message=FALSE, results='asis', cache=FALSE}
-if (length(richness_plots) > 0) {
-    phylogenize::knitPrintListPlots(
-        plotsList=richness_plots, generalLabel="samplePDRichness",
-        type="plotly", titles=paste("Page", seq_along(richness_plots)),
-        titleLevel=3
-    )
-}
-```
-
 # Phenotypic Calculation
 
 Below, trees for all taxa with at least `r opts('treemin')`
@@ -486,8 +382,7 @@ if (is.null(opts('relative_out_dir'))) {
 } else {
   r.outdir <- opts('relative_out_dir')
 }
-for (f in c("sample-pd.csv",
-            "phenotype.tab",
+for (f in c("phenotype.tab",
             "all-results.csv",
             "pos-sig-thresholded.csv",
             "neg-sig-thresholded.csv",
