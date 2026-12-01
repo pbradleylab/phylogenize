@@ -29,6 +29,8 @@ if (!exists("opts")) {
         opts <- phylogenize:::pz.resolve.options()
     }
 }
+# Include new report defaults when rendering results saved by older versions.
+opts <- do.call(phylogenize:::pz.resolve.options, opts())
 
 pz.warning(paste(names(core)), .opts=opts)
 
@@ -329,6 +331,91 @@ if (is.null(signif_genes)) {
 
 ```
 
+## Gene-level phylogenetic diversity
+
+Relative PD describes the distribution of each significant gene across the
+species tree. It is the branch length of the subtree connecting species carrying
+the gene, divided by the total branch length of the tested tree. Gene presence
+uses `gene_min_frac`; the calculation always follows gene presence, rather than
+switching to absence when the gene is common. A single carrier has relative PD
+zero. Carrier counts and fractions are included because PD also depends on the
+number of species carrying a gene.
+
+The table includes all significant genes passing the existing presence/absence
+filters. The `selected` column identifies genes chosen for the plots below using
+`gene_plot_pd`, `gene_plot_ids`, and `gene_plot_max`. These settings only select
+plots; association statistics and enrichment results are unchanged.
+
+```{r gene_pd_table, echo=FALSE, warning=FALSE, message=FALSE, cache=FALSE}
+gene_pd <- NULL
+if (!is.null(signif_genes) && !skip_phenotypes) {
+    gene_pd <- phylogenize:::gene.pd.table(pz.db, phenotype, signif_genes,
+                                          .opts=opts)
+}
+if (!is.null(gene_pd)) {
+    pd_range <- opts('gene_plot_pd')
+    max_plots <- opts('gene_plot_max')
+    if (!is.numeric(pd_range) || length(pd_range) != 2 ||
+        any(!is.finite(pd_range)) || pd_range[1] < 0 || pd_range[2] > 1 ||
+        pd_range[1] > pd_range[2]) {
+        pz.error("gene_plot_pd must be a minimum and maximum between 0 and 1",
+                 .opts=opts)
+    }
+    if (!is.numeric(max_plots) || length(max_plots) != 1 ||
+        is.na(max_plots) || max_plots < 0 || max_plots != trunc(max_plots)) {
+        pz.error("gene_plot_max must be a nonnegative integer or Inf", .opts=opts)
+    }
+    gene_pd$selected <- is.finite(gene_pd$relative_pd) &
+        gene_pd$relative_pd >= pd_range[1] & gene_pd$relative_pd <= pd_range[2]
+    if (!is.null(opts('gene_plot_ids'))) {
+        gene_pd$selected <- gene_pd$selected & gene_pd$gene %in% opts('gene_plot_ids')
+    }
+    gene_pd <- gene_pd |>
+        dplyr::group_by(taxon, direction) |>
+        dplyr::mutate(selected=selected & cumsum(selected) <= max_plots) |>
+        dplyr::ungroup()
+    write.csv(gene_pd, file=file.path(opts('out_dir'), "gene-pd.csv"),
+              row.names=FALSE)
+    phylogenize::getClinDT(gene_pd)
+} else {
+    cat("No significant genes with species phenotypes are available for gene-level PD.")
+}
+```
+
+### Selected gene trees {.tabset}
+
+The inner ring shows the phenotype; the outer ring shows gene presence in black
+and absence in white. Trees within a taxon share the same layout, and phenotype
+colors use a common scale. Up to `r opts('gene_plot_max')` genes per taxon and
+effect direction are shown, ordered by q-value and then effect magnitude.
+
+```{r gene_pd_plots, echo=FALSE, warning=FALSE, message=FALSE, results='asis', fig.width=8, fig.height=8, cache=FALSE}
+if (!opts('skip_graphs') && !is.null(gene_pd)) {
+    selected_genes <- gene_pd[gene_pd$selected, ]
+    if (nrow(selected_genes) == 0) cat("No genes passed the plot filters.\n")
+    for (tn in unique(selected_genes$taxon)) {
+        cat("\n#### ", tn, "\n\n", sep="")
+        tips <- Reduce(intersect, list(pz.db$trees[[tn]]$tip.label,
+                                       colnames(pz.db$gene.presence[[tn]]),
+                                       names(phenotype)[is.finite(phenotype)]))
+        tree <- ggtree::ggtree(ape::keep.tip(pz.db$trees[[tn]], tips),
+                               layout="circular")
+        genes <- selected_genes[selected_genes$taxon == tn, ]
+        for (i in seq_len(nrow(genes))) {
+            g <- genes[i, ]
+            subtitle <- paste(
+                sprintf("%s; q=%.2g; effect=%.2g; relative PD=%.3g; carriers=%d/%d",
+                        g$direction, g$q.value, g$effect.size, g$relative_pd,
+                        g$n_present, g$n_species),
+                paste(strwrap(g$description, width=70), collapse="\n"), sep="\n")
+            print(phylogenize:::double_ring(
+                tree, phenotype, pz.db$gene.presence[[tn]][g$gene, ],
+                pheno.scale, name=g$gene, desc=subtitle, .opts=opts))
+        }
+    }
+}
+```
+
 ## Enrichment analysis
 
 This process takes the set of genes that are significant and positively
@@ -383,6 +470,7 @@ if (is.null(opts('relative_out_dir'))) {
   r.outdir <- opts('relative_out_dir')
 }
 for (f in c("phenotype.tab",
+            "gene-pd.csv",
             "all-results.csv",
             "pos-sig-thresholded.csv",
             "neg-sig-thresholded.csv",

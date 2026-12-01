@@ -492,6 +492,106 @@ get_rel_pd <- function(gene, tree, flip_sign=TRUE, ..., .opts=NULL) {
 }
 
 
+#' Summarize relative PD of the species carrying each significant gene.
+#' @noRd
+gene.pd.table <- function(pz.db, phenotype, signif.genes, ..., .opts=NULL) {
+    opts <- pz.resolve.options(..., .opts=.opts)
+    if (is.null(signif.genes$results.matrix)) return(NULL)
+    sig <- lapply(c("pos.sig.thresh", "neg.sig.thresh"), function(s) {
+        genes <- signif.genes[[s]]
+        tibble::tibble(taxon=rep(as.character(names(genes)), lengths(genes)),
+                       gene=as.character(unlist(genes, use.names=FALSE)))
+    })
+    results <- dplyr::semi_join(signif.genes$results.matrix,
+                                dplyr::bind_rows(sig), by=c("taxon", "gene"))
+    if (nrow(results) == 0) return(NULL)
+    pd <- lapply(unique(results$taxon), function(tn) {
+        tr <- pz.db$trees[[tn]]
+        mtx <- pz.db$gene.presence[[tn]]
+        tips <- Reduce(intersect, list(tr$tip.label, colnames(mtx),
+                                       names(phenotype)[is.finite(phenotype)]))
+        genes <- intersect(results$gene[results$taxon == tn], rownames(mtx))
+        if (length(tips) < 2 || length(genes) == 0) return(NULL)
+        tr <- ape::keep.tip(tr, tips)
+        mtx <- mtx[genes, tips, drop=FALSE]
+        valid_lengths <- !is.null(tr$edge.length) &&
+            all(is.finite(tr$edge.length)) && all(tr$edge.length >= 0) &&
+            sum(tr$edge.length) > 0
+        rel_pd <- vapply(genes, function(g) {
+            gvec <- mtx[g, ]
+            if (!valid_lengths || any(!is.finite(gvec))) return(NA_real_)
+            if (!any(gvec > opts('gene_min_frac'))) return(0)
+            get_rel_pd(gvec, tr, flip_sign=FALSE, .opts=opts)
+        }, numeric(1))
+        n_present <- as.numeric(Matrix::rowSums(mtx > opts('gene_min_frac')))
+        tibble::tibble(taxon=tn, gene=genes, relative_pd=rel_pd,
+                       n_present=n_present, n_species=length(tips),
+                       fraction_present=n_present / length(tips))
+    })
+    pd <- dplyr::bind_rows(pd)
+    if (nrow(pd) == 0) return(NULL)
+    results <- dplyr::inner_join(results, pd, by=c("taxon", "gene"))
+    descs <- dplyr::bind_rows(signif.genes$pos.sig.descs,
+                              signif.genes$neg.sig.descs)
+    if ("description" %in% names(descs)) {
+        descs <- descs |>
+            dplyr::group_by(taxon, gene) |>
+            dplyr::summarise(description=paste(unique(stats::na.omit(description)),
+                                               collapse="; "), .groups="drop")
+        results <- dplyr::left_join(results, descs, by=c("taxon", "gene"))
+    } else {
+        results$description <- ""
+    }
+    results$direction <- factor(ifelse(results$effect.size > 0,
+                                       "Positive", "Negative"),
+                                  levels=c("Positive", "Negative"))
+    dplyr::arrange(results, taxon, direction, q.value,
+                   dplyr::desc(abs(effect.size)), gene)
+}
+
+#' Add phenotype and gene-presence rings to a circular ggtree plot.
+#' @noRd
+double_ring <- function(tree, phenotype, gene, scale, name="", desc="",
+                         ..., .opts=NULL) {
+    opts <- pz.resolve.options(..., .opts=.opts)
+    tips <- tree$data[tree$data$isTip, c("label", "y")]
+    tips$pheno <- unname(phenotype[tips$label])
+    tips$geno <- factor(ifelse(gene[tips$label] > opts('gene_min_frac'),
+                               "Present", "Absent"),
+                          levels=c("Absent", "Present"))
+    limits <- scale$limits
+    if (opts('which_phenotype') == "prevalence") {
+        tips$pheno <- 100 * logistic(tips$pheno)
+        limits <- 100 * logistic(limits)
+        pheno_scale <- ggplot2::scale_fill_gradient(
+            name="Prevalence (%)", low=scale$colors['low.col'],
+            high=scale$colors['high.col'], limits=limits, oob=scales::squish)
+    } else {
+        pheno_scale <- ggplot2::scale_fill_gradient2(
+            name=opts('which_phenotype'), low=scale$colors['low.col'],
+            mid=scale$colors['mid.col'], high=scale$colors['high.col'],
+            midpoint=scale$zero, limits=limits, oob=scales::squish)
+    }
+    radius <- max(tree$data$x)
+    width <- if (radius > 0) radius * 0.04 else 0.04
+    tree +
+        ggplot2::geom_tile(data=tips, inherit.aes=FALSE,
+                           mapping=ggplot2::aes(x=radius + 2 * width,
+                                                y=y, fill=pheno),
+                           width=width, height=1) +
+        ggplot2::geom_tile(data=tips, inherit.aes=FALSE,
+                           mapping=ggplot2::aes(x=radius + 4 * width, y=y),
+                           fill="white", width=width, height=1) +
+        ggplot2::geom_tile(data=tips, inherit.aes=FALSE,
+                           mapping=ggplot2::aes(x=radius + 4 * width,
+                                                y=y, alpha=geno),
+                           fill="black", width=width, height=1) +
+        pheno_scale +
+        ggplot2::scale_alpha_manual(name="Gene presence",
+                                    values=c(Absent=0, Present=1), drop=FALSE) +
+        ggplot2::ggtitle(name, subtitle=desc)
+}
+
 #' Make a pretty enrichment table.
 #'
 #' @param enr.table Input enrichment table.

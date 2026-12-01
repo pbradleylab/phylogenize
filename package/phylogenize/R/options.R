@@ -17,6 +17,9 @@ default_params <- list(
     devel_pkgdir = 'package/phylogenize',
     gene_color_absent = 'white',
     gene_color_present = 'coral',
+    gene_plot_pd = c(0, 1),
+    gene_plot_max = 5,
+    gene_plot_ids = NULL,
     input_format = "tabular",
     metadata_file = "",
     meas_err = TRUE,
@@ -138,6 +141,9 @@ PZ_OPTIONS <- settings::options_manager(.list=default_params)
 #' \describe{
 #'   \item{gene_color_absent}{String. When graphing gene presence/absence, this color indicates absence. Default: "white"}
 #'   \item{gene_color_present}{String. When graphing gene presence/absence, this color indicates presence. Default: "coral"}
+#'   \item{gene_plot_pd}{Numeric pair. Minimum and maximum relative PD of gene-bearing species for selecting double-ring plots. Default: \code{c(0, 1)} (no PD restriction).}
+#'   \item{gene_plot_max}{Nonnegative integer. Maximum double-ring plots per taxon and effect direction, ranked by q-value. Use 0 to disable or Inf for all. Default: 5}
+#'   \item{gene_plot_ids}{Character vector. Optional gene IDs to include in double-ring plots. Default: NULL (all significant genes are eligible).}
 #'   \item{prev_color_high}{String. When graphing prevalence on a tree, this color is the highest value. Default: "orange2"}
 #'   \item{prev_color_low}{String. When graphing prevalence on a tree, this color is the lowest value. Default: "black"}
 #'   \item{skip_graphs}{Boolean. If TRUE, skip making graphs in the report, which can be time- and memory-consuming. Default: FALSE}
