@@ -551,10 +551,16 @@ gene.pd.table <- function(pz.db, phenotype, signif.genes, ..., .opts=NULL) {
 
 #' Add phenotype and gene-presence rings to a circular ggtree plot.
 #' @noRd
-double_ring <- function(tree, phenotype, gene, scale, name="", desc="",
+double_ring <- function(tree, phenotype, gene, scale, name="", desc="", taxonomy=NULL,
                          ..., .opts=NULL) {
     opts <- pz.resolve.options(..., .opts=.opts)
-    tips <- tree$data[tree$data$isTip, c("label", "y")]
+    tips <- tree$data[tree$data$isTip, c("label", "x", "y")]
+    tips$species <- tips$label
+    if (!is.null(taxonomy)) {
+        tips$species <- taxonomy$species[match(tips$label, taxonomy$cluster)]
+    }
+    missing_species <- is.na(tips$species) | tips$species == ""
+    tips$species[missing_species] <- tips$label[missing_species]
     tips$pheno <- unname(phenotype[tips$label])
     tips$geno <- factor(ifelse(gene[tips$label] > opts('gene_min_frac'),
                                "Present", "Absent"),
@@ -572,9 +578,16 @@ double_ring <- function(tree, phenotype, gene, scale, name="", desc="",
             mid=scale$colors['mid.col'], high=scale$colors['high.col'],
             midpoint=scale$zero, limits=limits, oob=scales::squish)
     }
+    tips$tooltip <- paste0(report.html.escape(tips$species), "<br>",
+                           report.html.escape(tips$label), "<br>Gene: ",
+                           tips$geno, "<br>Phenotype: ", signif(tips$pheno, 4))
     radius <- max(tree$data$x)
     width <- if (radius > 0) radius * 0.04 else 0.04
     tree +
+        ggiraph::geom_point_interactive(
+            data=tips, inherit.aes=FALSE, show.legend=FALSE,
+            mapping=ggplot2::aes(x=x, y=y, tooltip=tooltip, data_id=label),
+            shape=21, size=1.5, fill="white", colour="grey35") +
         ggplot2::geom_tile(data=tips, inherit.aes=FALSE,
                            mapping=ggplot2::aes(x=radius + 2 * width,
                                                 y=y, fill=pheno),
@@ -590,6 +603,44 @@ double_ring <- function(tree, phenotype, gene, scale, name="", desc="",
         ggplot2::scale_alpha_manual(name="Gene presence",
                                     values=c(Absent=0, Present=1), drop=FALSE) +
         ggplot2::ggtitle(name, subtitle=desc)
+}
+
+#' Escape report labels used in HTML text and attributes.
+#' @noRd
+report.html.escape <- function(x) {
+    x <- gsub("&", "&amp;", x, fixed=TRUE)
+    x <- gsub("<", "&lt;", x, fixed=TRUE)
+    x <- gsub(">", "&gt;", x, fixed=TRUE)
+    gsub('"', "&quot;", x, fixed=TRUE)
+}
+
+#' Print an interactive gene plot with embedded image downloads.
+#' @noRd
+print.gene.ring <- function(plot, taxon, gene, number, ..., .opts=NULL) {
+    opts <- pz.resolve.options(..., .opts=.opts)
+    label <- report.html.escape(paste(taxon, gene, sep=": "))
+    stem <- paste0(sprintf("gene-%04d-", number),
+                    substr(gsub("[^[:alnum:]_.-]", "_", paste(taxon, gene, sep="-")),
+                           1, 120))
+    plot_dir <- file.path(opts('out_dir'), "gene-plots")
+    dir.create(plot_dir, recursive=TRUE, showWarnings=FALSE)
+    cat('<div class="gene-plot-card" data-taxon="', report.html.escape(taxon),
+        '" data-gene="', report.html.escape(gene), '">\n',
+        '<p><strong>', label, '</strong></p>\n', sep="")
+    widget <- ggiraph::girafe(
+        ggobj=plot, width_svg=8, height_svg=8,
+        options=list(ggiraph::opts_toolbar(saveaspng=FALSE, hidden="selection"),
+                      ggiraph::opts_zoom(min=1, max=10)))
+    knitPrintListPlots(list(widget), generalLabel=paste0("geneRing", number),
+                        type="plotly", titles=NULL, titleLevel=NULL)
+    cat('<p class="gene-plot-downloads">Save: ')
+    for (format in c("png", "svg", "pdf")) {
+        path <- file.path(plot_dir, paste0(stem, ".", format))
+        ggplot2::ggsave(path, plot, width=8, height=8, dpi=300, bg="white")
+        cat('<a download="', basename(path), '" href="', knitr::image_uri(path),
+            '">', toupper(format), '</a> ', sep="")
+    }
+    cat("</p></div>\n")
 }
 
 #' Make a pretty enrichment table.

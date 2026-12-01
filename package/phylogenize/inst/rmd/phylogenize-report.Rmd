@@ -382,19 +382,28 @@ if (!is.null(gene_pd)) {
 }
 ```
 
-### Selected gene trees {.tabset}
+### Selected gene trees
 
 The inner ring shows the phenotype; the outer ring shows gene presence in black
 and absence in white. Trees within a taxon share the same layout, and phenotype
 colors use a common scale. Up to `r opts('gene_plot_max')` genes per taxon and
-effect direction are shown, ordered by q-value and then effect magnitude.
+effect direction are shown, ordered by q-value and then effect magnitude. Hover
+over a tree tip to see the species name. Search by taxon or gene to find plots
+across all pages. Each plot can be saved as PNG, SVG, or PDF.
 
 ```{r gene_pd_plots, echo=FALSE, warning=FALSE, message=FALSE, results='asis', fig.width=8, fig.height=8, cache=FALSE}
 if (!opts('skip_graphs') && !is.null(gene_pd)) {
     selected_genes <- gene_pd[gene_pd$selected, ]
     if (nrow(selected_genes) == 0) cat("No genes passed the plot filters.\n")
+    cat('<div id="gene-plot-gallery">',
+        '<label for="gene-plot-search">Find taxon or gene</label>',
+        '<input id="gene-plot-search" class="form-control" type="search" ',
+        'placeholder="Type a taxon or gene name" aria-controls="gene-plot-list">',
+        '<p class="gene-plot-count" aria-live="polite"></p>',
+        '<nav class="gene-plot-pages" role="tablist" aria-label="Gene plot pages"></nav>',
+        '<div id="gene-plot-list" class="gene-plot-list" role="tabpanel">', sep="")
+    number <- 0
     for (tn in unique(selected_genes$taxon)) {
-        cat("\n#### ", tn, "\n\n", sep="")
         tips <- Reduce(intersect, list(pz.db$trees[[tn]]$tip.label,
                                        colnames(pz.db$gene.presence[[tn]]),
                                        names(phenotype)[is.finite(phenotype)]))
@@ -402,17 +411,28 @@ if (!opts('skip_graphs') && !is.null(gene_pd)) {
                                layout="circular")
         genes <- selected_genes[selected_genes$taxon == tn, ]
         for (i in seq_len(nrow(genes))) {
+            number <- number + 1
             g <- genes[i, ]
             subtitle <- paste(
                 sprintf("%s; q=%.2g; effect=%.2g; relative PD=%.3g; carriers=%d/%d",
                         g$direction, g$q.value, g$effect.size, g$relative_pd,
                         g$n_present, g$n_species),
                 paste(strwrap(g$description, width=70), collapse="\n"), sep="\n")
-            print(phylogenize:::double_ring(
+            plot <- phylogenize:::double_ring(
                 tree, phenotype, pz.db$gene.presence[[tn]][g$gene, ],
-                pheno.scale, name=g$gene, desc=subtitle, .opts=opts))
+                pheno.scale, name=paste(tn, g$gene, sep=": "), desc=subtitle,
+                taxonomy=pz.db$taxonomy, .opts=opts)
+            phylogenize:::print.gene.ring(plot, tn, g$gene, number, .opts=opts)
         }
     }
+    cat('</div></div>\n<style>',
+        '#gene-plot-gallery .gene-plot-pages { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:16px; }',
+        '#gene-plot-gallery .gene-plot-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:20px; }',
+        '#gene-plot-gallery .gene-plot-card { min-width:0; border-bottom:1px solid #ddd; padding-bottom:12px; }',
+        '#gene-plot-gallery .gene-plot-downloads a { margin-right:10px; }',
+        '</style>\n<script>\n',
+        paste(readLines(system.file("rmd", "gene-plots.js", package="phylogenize")),
+              collapse="\n"), '\n</script>\n', sep="")
 }
 ```
 

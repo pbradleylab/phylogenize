@@ -33,6 +33,7 @@ Imports:
     extraDistr,
     forcats,
     future,
+    ggiraph,
     ggplot2,
     ggtree,
     graphics,
