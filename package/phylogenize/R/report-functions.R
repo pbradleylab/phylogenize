@@ -498,18 +498,60 @@ get_rel_pd <- function(gene, tree, flip_sign=TRUE, ..., .opts=NULL) {
 }
 
 
-#' Summarize relative PD of the species carrying each significant gene.
+#' Get the run's significant taxon/gene pairs after presence filtering.
 #' @noRd
-gene.pd.table <- function(pz.db, phenotype, signif.genes, ..., .opts=NULL) {
-    opts <- pz.resolve.options(..., .opts=.opts)
-    if (is.null(signif.genes$results.matrix)) return(NULL)
-    sig <- lapply(c("pos.sig.thresh", "neg.sig.thresh"), function(s) {
+gene.significant.pairs <- function(signif.genes) {
+    dplyr::bind_rows(lapply(c("pos.sig.thresh", "neg.sig.thresh"), function(s) {
         genes <- signif.genes[[s]]
         tibble::tibble(taxon=rep(as.character(names(genes)), lengths(genes)),
                        gene=as.character(unlist(genes, use.names=FALSE)))
-    })
-    results <- dplyr::semi_join(signif.genes$results.matrix,
-                                dplyr::bind_rows(sig), by=c("taxon", "gene"))
+    })) |>
+        dplyr::distinct()
+}
+
+#' Collapse annotations to one searchable description per gene.
+#' @noRd
+gene.report.annotations <- function(pz.db, signif.genes, genes=NULL) {
+    sources <- list(pz.db$gene.to.fxn, signif.genes$pos.sig.descs,
+                     signif.genes$neg.sig.descs)
+    annotations <- dplyr::bind_rows(lapply(sources, function(tbl) {
+        if (!is.null(genes) && "gene" %in% names(tbl)) {
+            tbl <- tbl[tbl$gene %in% genes, , drop=FALSE]
+        }
+        tbl
+    }))
+    empty <- tibble::tibble(gene=character(), description=character(),
+                            annotation=character())
+    if (!"gene" %in% names(annotations) || nrow(annotations) == 0) return(empty)
+    text <- function(columns) {
+        columns <- intersect(columns, names(annotations))
+        if (length(columns) == 0) return(rep("", nrow(annotations)))
+        apply(as.data.frame(annotations[, columns, drop=FALSE]), 1, function(x) {
+            paste(unique(x[!is.na(x) & nzchar(x)]), collapse="; ")
+        })
+    }
+    tibble::tibble(
+        gene=as.character(annotations$gene),
+        description=text(c("function", "description")),
+        annotation=text(c("function", "description", "accession"))
+    ) |>
+        dplyr::group_by(gene) |>
+        dplyr::summarise(dplyr::across(c(description, annotation),
+            ~ paste(unique(.x[nzchar(.x)]), collapse="; ")), .groups="drop")
+}
+
+#' Summarize relative PD of species carrying significant or requested genes.
+#' @noRd
+gene.pd.table <- function(pz.db, phenotype, signif.genes, ..., .opts=NULL,
+                           .results=NULL) {
+    opts <- pz.resolve.options(..., .opts=.opts)
+    results <- .results
+    if (is.null(results)) {
+        if (is.null(signif.genes$results.matrix)) return(NULL)
+        results <- dplyr::semi_join(signif.genes$results.matrix,
+                                    gene.significant.pairs(signif.genes),
+                                    by=c("taxon", "gene"))
+    }
     if (nrow(results) == 0) return(NULL)
     pd <- lapply(unique(results$taxon), function(tn) {
         tr <- pz.db$trees[[tn]]
@@ -537,22 +579,110 @@ gene.pd.table <- function(pz.db, phenotype, signif.genes, ..., .opts=NULL) {
     pd <- dplyr::bind_rows(pd)
     if (nrow(pd) == 0) return(NULL)
     results <- dplyr::inner_join(results, pd, by=c("taxon", "gene"))
-    descs <- dplyr::bind_rows(signif.genes$pos.sig.descs,
-                              signif.genes$neg.sig.descs)
-    if ("description" %in% names(descs)) {
-        descs <- descs |>
-            dplyr::group_by(taxon, gene) |>
-            dplyr::summarise(description=paste(unique(stats::na.omit(description)),
-                                               collapse="; "), .groups="drop")
-        results <- dplyr::left_join(results, descs, by=c("taxon", "gene"))
-    } else {
-        results$description <- ""
+    if (!"description" %in% names(results)) {
+        descs <- gene.report.annotations(pz.db, signif.genes, results$gene) |>
+            dplyr::select(gene, description)
+        results <- dplyr::left_join(results, descs, by="gene")
     }
+    results$description[is.na(results$description)] <- ""
     results$direction <- factor(ifelse(results$effect.size > 0,
                                        "Positive", "Negative"),
                                   levels=c("Positive", "Negative"))
     dplyr::arrange(results, taxon, direction, q.value,
                    dplyr::desc(abs(effect.size)), gene)
+}
+
+#' Select genes before calculating PD or constructing any plots.
+#' @noRd
+gene.report.data <- function(core, genes=NULL, families=NULL, keywords=NULL,
+                              ..., .opts=NULL) {
+    opts <- pz.resolve.options(..., .opts=.opts)
+    filters <- list(genes=genes, families=families, keywords=keywords)
+    for (name in names(filters)) {
+        value <- filters[[name]]
+        if (!is.null(value) && (!is.character(value) || length(value) == 0 ||
+            anyNA(value) || any(!nzchar(trimws(value))))) {
+            pz.error(paste0(name, " must be a nonempty character vector"), .opts=opts)
+        }
+    }
+    if (all(vapply(filters, is.null, logical(1)))) {
+        pz.error("Supply at least one of genes, families, or keywords", .opts=opts)
+    }
+    if (!is.null(families) && opts('taxon_level') != "family") {
+        pz.error("Family selection requires a core analysis at taxon_level='family'",
+                 .opts=opts)
+    }
+    pd_range <- opts('gene_plot_pd')
+    max_plots <- opts('gene_plot_max')
+    if (!is.numeric(pd_range) || length(pd_range) != 2 ||
+        any(!is.finite(pd_range)) || pd_range[1] < 0 || pd_range[2] > 1 ||
+        pd_range[1] > pd_range[2]) {
+        pz.error("gene_plot_pd must be a minimum and maximum between 0 and 1", .opts=opts)
+    }
+    if (!is.numeric(max_plots) || length(max_plots) != 1 || is.na(max_plots) ||
+        max_plots < 0 || max_plots != trunc(max_plots)) {
+        pz.error("gene_plot_max must be a nonnegative integer or Inf", .opts=opts)
+    }
+    pz.db <- core$list_pheno$pz.db
+    phenotype <- core$list_pheno$phenotype_results$phenotype
+    if (is.null(phenotype) || is.null(names(phenotype)) ||
+        !any(is.finite(phenotype))) {
+        pz.error("Gene reports require named species phenotypes in core$list_pheno$phenotype_results",
+                 .opts=opts)
+    }
+    signif.genes <- core$list_signif
+    sig <- gene.significant.pairs(signif.genes)
+    results <- signif.genes$results.matrix
+    if (is.null(results)) {
+        results <- tibble::tibble(taxon=character(), gene=character(),
+                                  effect.size=double(), p.value=double(), q.value=double())
+    }
+    # An exact ID may also be inspected when it was not significant or tested.
+    if (!is.null(genes)) {
+        taxa <- intersect(names(pz.db$trees), names(pz.db$gene.presence))
+        if (!is.null(families)) taxa <- intersect(taxa, families)
+        requested <- dplyr::bind_rows(lapply(taxa, function(tn) {
+            ids <- intersect(genes, rownames(pz.db$gene.presence[[tn]]))
+            tibble::tibble(taxon=rep(tn, length(ids)), gene=ids)
+        }))
+        if (nrow(requested) == 0) return(NULL)
+        results <- dplyr::left_join(requested, results, by=c("taxon", "gene"))
+    }
+    if (!is.null(families)) results <- results[results$taxon %in% families, ]
+    sig$significant <- TRUE
+    results <- dplyr::left_join(results, sig, by=c("taxon", "gene"))
+    results$significant[is.na(results$significant)] <- FALSE
+    if (is.null(genes) || !is.null(keywords)) {
+        results <- results[results$significant, ]
+    }
+    annotations <- gene.report.annotations(pz.db, signif.genes, results$gene)
+    results <- dplyr::left_join(results, annotations, by="gene")
+    results$annotation[is.na(results$annotation)] <- ""
+    if (!is.null(keywords)) {
+        matches <- vapply(keywords, function(word) {
+            grepl(tolower(word), tolower(results$annotation), fixed=TRUE)
+        }, logical(nrow(results)))
+        results <- results[rowSums(matrix(matches, nrow=nrow(results),
+                                           ncol=length(keywords))) > 0, ]
+    }
+    if (!is.null(opts('gene_plot_ids'))) {
+        results <- results[results$gene %in% opts('gene_plot_ids'), ]
+    }
+    if (nrow(results) == 0) return(NULL)
+    results$annotation <- NULL
+    pd <- gene.pd.table(pz.db, phenotype, signif.genes, .opts=opts, .results=results)
+    if (is.null(pd)) return(NULL)
+    # Unavailable PD is still plottable without a requested PD restriction.
+    pd$selected <- if (identical(as.numeric(pd_range), c(0, 1))) {
+        rep(TRUE, nrow(pd))
+    } else {
+        is.finite(pd$relative_pd) & pd$relative_pd >= pd_range[1] &
+            pd$relative_pd <= pd_range[2]
+    }
+    pd |>
+        dplyr::group_by(taxon, direction) |>
+        dplyr::mutate(selected=selected & cumsum(selected) <= max_plots) |>
+        dplyr::ungroup()
 }
 
 #' Add phenotype and gene-presence rings to a circular ggtree plot.
@@ -624,15 +754,16 @@ report.html.escape <- function(x) {
     gsub('"', "&quot;", x, fixed=TRUE)
 }
 
-#' Print an interactive gene plot with embedded image downloads.
+#' Print an interactive gene plot with image downloads.
 #' @noRd
-print.gene.ring <- function(plot, taxon, gene, number, ..., .opts=NULL) {
+print.gene.ring <- function(plot, taxon, gene, number, ..., .opts=NULL,
+                             asset_dir="gene-plots") {
     opts <- pz.resolve.options(..., .opts=.opts)
     label <- report.html.escape(paste(taxon, gene, sep=": "))
     stem <- paste0(sprintf("gene-%04d-", number),
                     substr(gsub("[^[:alnum:]_.-]", "_", paste(taxon, gene, sep="-")),
                            1, 120))
-    plot_dir <- file.path(opts('out_dir'), "gene-plots")
+    plot_dir <- file.path(opts('out_dir'), asset_dir)
     dir.create(plot_dir, recursive=TRUE, showWarnings=FALSE)
     cat('<div class="gene-plot-card" data-taxon="', report.html.escape(taxon),
         '" data-gene="', report.html.escape(gene), '">\n',
@@ -641,13 +772,18 @@ print.gene.ring <- function(plot, taxon, gene, number, ..., .opts=NULL) {
         ggobj=plot, width_svg=8, height_svg=8,
         options=list(ggiraph::opts_toolbar(saveaspng=FALSE, hidden="selection"),
                       ggiraph::opts_zoom(min=1, max=10)))
-    knitPrintListPlots(list(widget), generalLabel=paste0("geneRing", number),
-                        type="plotly", titles=NULL, titleLevel=NULL)
+    html <- file.path(plot_dir, paste0(stem, ".html"))
+    htmlwidgets::saveWidget(widget, html, selfcontained=FALSE, libdir="lib",
+                            title=gene)
+    cat('<iframe class="gene-plot-widget" data-external="1" title="', label,
+        '" data-src="', report.html.escape(asset_dir), '/', basename(html),
+        '" loading="lazy"></iframe>\n', sep="")
     cat('<p class="gene-plot-downloads">Save: ')
     for (format in c("png", "svg", "pdf")) {
         path <- file.path(plot_dir, paste0(stem, ".", format))
         ggplot2::ggsave(path, plot, width=8, height=8, dpi=300, bg="white")
-        cat('<a download="', basename(path), '" href="', knitr::image_uri(path),
+        cat('<a download="', basename(path), '" href="', report.html.escape(asset_dir),
+            '/', basename(path),
             '">', toupper(format), '</a> ', sep="")
     }
     cat("</p></div>\n")

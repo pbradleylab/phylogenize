@@ -261,6 +261,42 @@ render_core_report(
 )
 ```
 
+The main report contains global summaries, heat maps, enrichment results, and
+the `gene-pd.csv` export. Double-ring gene profiles are generated separately from
+the same saved core object, without rerunning association tests:
+
+```r
+# Inspect an exact gene ID, including a nonsignificant or untested gene.
+render_gene_report(core, genes = "your_gene_id",
+                   output_file = "gene.html", out_dir = "output/profiles")
+
+# Plot significant genes in a modeled taxonomic family.
+render_gene_report(core, families = "Lachnospiraceae",
+                   output_file = "family.html", out_dir = "output/profiles")
+
+# Find significant genes whose annotation contains either search term.
+render_gene_report(core, keywords = c("transport", "kinase"),
+                   output_file = "annotation.html", out_dir = "output/profiles")
+
+# Combine selections and optionally limit the plots per family and direction.
+render_gene_report(core, families = "Lachnospiraceae", keywords = "transport",
+                   gene_plot_max = 20, output_file = "family-transport.html",
+                   out_dir = "output/profiles")
+```
+
+`genes` and `families` accept vectors of exact, case-sensitive names. `keywords`
+matches any supplied term as a literal, case-insensitive substring of gene
+descriptions or annotation accessions. Different selections are intersected;
+keyword searches always require significance in that family. Family selection
+requires a core analysis at `taxon_level="family"`; gene and keyword searches
+also work at other modeled ranks. Gene reports require species phenotypes.
+
+Each report includes a matching-genes CSV, interactive plots, and PNG/SVG/PDF
+downloads. Plot filters `gene_plot_pd`, `gene_plot_max`, and `gene_plot_ids`
+apply to these focused reports. Keep each report's `<report-name>-plots` folder
+beside its HTML file when sharing; reports with different file names can use the
+same output directory.
+
 #### Common options
 
 | Option | Typical value | Description |

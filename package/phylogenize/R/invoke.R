@@ -246,6 +246,66 @@ render_core_report <- function(core,
 }
 
 
+#' Render selected gene profiles from saved phylogenize results
+#'
+#' Create a separate HTML report with circular trees, phenotype and gene-presence
+#' rings, relative phylogenetic diversity, and PNG/SVG/PDF downloads. Association
+#' tests are reused from \code{core}; they are not rerun.
+#'
+#' @details Supply at least one selection. Values within each selection are
+#'   combined with OR; different selections are combined with AND. Gene IDs and
+#'   family names match exactly and are case sensitive. Keywords match literal
+#'   substrings in descriptions and annotation accessions, ignoring case.
+#'
+#'   Family-only and keyword searches include only the run's significant genes
+#'   after its effect-size and presence filters, in either effect direction.
+#'   Exact gene requests can include nonsignificant or untested genes present in
+#'   the saved gene matrices; adding keywords always requires significance.
+#'   Family selection requires an analysis run at \code{taxon_level="family"}.
+#'   Species phenotypes must be available; POMS-only results are not supported.
+#'
+#'   Options stored in \code{core$options} are used with local overrides from
+#'   \code{...}. The options \code{gene_plot_pd}, \code{gene_plot_max}, and
+#'   \code{gene_plot_ids} apply only to this report. Plots with unavailable PD
+#'   are included unless a narrower PD range is requested. Outputs go into
+#'   \code{out_dir}; the HTML basename determines a separate asset directory and
+#'   CSV name, so differently named reports can share an output directory. Keep
+#'   the asset directory beside the HTML when sharing it.
+#'
+#' @param core Output from \code{phylogenize_core()} or \code{phylogenize()}.
+#' @param genes Optional character vector of exact gene IDs.
+#' @param families Optional character vector of exact modeled family names.
+#' @param keywords Optional character vector of annotation search terms. A match
+#'   to any term is sufficient; only significant genes are eligible.
+#' @param output_file File name for the HTML report, written inside \code{out_dir}.
+#' @param do_cache Turn R Markdown caching on or off.
+#' @param verbose Print resolved report options before rendering.
+#' @param ... Option overrides, including \code{out_dir} and plot filters.
+#' @param .opts Internal resolved options object.
+#' @return The path to the rendered HTML report.
+#' @export
+render_gene_report <- function(core, genes=NULL, families=NULL, keywords=NULL,
+                                 output_file="phylogenize-gene-report.html",
+                                 do_cache=FALSE, verbose=FALSE, ...,
+                                 .opts=NULL) {
+    if (!all(c("list_pheno", "list_signif") %in% names(core))) {
+        pz.error("core must be the result of phylogenize_core() or phylogenize()")
+    }
+    base_opts <- .opts
+    if (is.null(base_opts)) base_opts <- core$options
+    opts <- pz.resolve.options(..., .opts=base_opts)
+    data <- gene.report.data(core, genes, families, keywords, .opts=opts)
+    stem <- gsub("[^[:alnum:]_.-]", "_",
+                  tools::file_path_sans_ext(basename(output_file)))
+    core$gene_report <- list(data=data, genes=genes, families=families,
+                             keywords=keywords, asset_dir=paste0(stem, "-plots"),
+                             csv_file=paste0(stem, "-genes.csv"))
+    render_core_report(core, output_file=output_file,
+                        report_input="phylogenize-gene-report.Rmd",
+                        do_cache=do_cache, verbose=verbose, .opts=opts)
+}
+
+
 #' Add enrichments after the fact to a phylogenize core object.
 #' 
 #' @details This helper resolves options from \code{pz.options()} defaults plus
