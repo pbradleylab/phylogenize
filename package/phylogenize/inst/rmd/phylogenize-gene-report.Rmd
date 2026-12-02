@@ -1,0 +1,127 @@
+---
+title: "Selected gene profiles"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    self_contained: true
+---
+
+```{r setup, echo=FALSE, warning=FALSE, message=FALSE, include=FALSE}
+library(phylogenize)
+selection <- core$gene_report
+gene_pd <- selection$data
+pz.db <- core$list_pheno$pz.db
+phenotype <- core$list_pheno$phenotype_results$phenotype
+phenoP <- core$list_pheno$phenotype_results$phenoP
+if (is.null(phenoP)) phenoP <- 0
+if (!is.null(gene_pd) && any(gene_pd$selected) && !opts('skip_graphs')) {
+    pheno.scale <- get.pheno.plotting.scales(
+        phenotype[is.finite(phenotype)], pz.db$trees, phenoP, .opts=opts)
+}
+export <- gene_pd
+if (is.null(export)) {
+    export <- tibble::tibble(taxon=character(), gene=character(),
+        effect.size=double(), p.value=double(), q.value=double(),
+        significant=logical(), description=character(), relative_pd=double(),
+        n_present=integer(), n_species=integer(), fraction_present=double(),
+        direction=character(), selected=logical())
+}
+write.csv(export, file=file.path(opts('out_dir'), selection$csv_file), row.names=FALSE)
+```
+
+# Selection
+
+This report reuses a completed Phylogenize analysis. The inner ring shows the
+species phenotype; the outer ring shows gene presence (black) or absence (white).
+Hover over tips for species details and use the links beneath each plot to save
+images. Relative PD is the branch length connecting gene-bearing species divided
+by total branch length in the tree with available phenotypes.
+
+```{r selection_summary, echo=FALSE, results='asis'}
+for (key in c("genes", "families", "keywords")) {
+    values <- selection[[key]]
+    if (!is.null(values)) {
+        cat("* ", tools::toTitleCase(key), ": ",
+            phylogenize:::report.html.escape(paste(values, collapse=", ")), "\n", sep="")
+    }
+}
+cat("\nFamily-only and annotation searches include significant genes in either effect direction. ",
+    "Exact gene requests may also include nonsignificant or untested genes.\n\n", sep="")
+if (is.null(gene_pd)) {
+    cat("No genes matched the selection with at least two species with available phenotypes.\n")
+} else {
+    cat(nrow(gene_pd), " matching gene/taxon pairs; ", sum(gene_pd$selected),
+        " selected by the PD and plot-count filters.\n", sep="")
+}
+if (opts('skip_graphs')) cat("\nGraphs were disabled for this report.\n")
+```
+
+# Matching genes
+
+The table includes association statistics, significance after the run's filters,
+relative PD, carrier counts, and whether each profile passed the plot filters.
+Missing statistics indicate that the gene was not tested.
+
+```{r matching_genes, echo=FALSE, warning=FALSE, message=FALSE}
+if (!is.null(gene_pd)) phylogenize::getClinDT(gene_pd)
+```
+
+# Double-ring profiles
+
+```{r gene_pd_plots, echo=FALSE, warning=FALSE, message=FALSE, results='asis', fig.width=8, fig.height=8, cache=FALSE}
+if (!opts('skip_graphs') && !is.null(gene_pd)) {
+    selected_genes <- gene_pd[gene_pd$selected, ]
+    if (nrow(selected_genes) == 0) cat("No genes passed the plot filters.\n")
+    cat('<div id="gene-plot-gallery">',
+        '<label for="gene-plot-search">Find taxon or gene</label>',
+        '<input id="gene-plot-search" class="form-control" type="search" ',
+        'placeholder="Type a taxon or gene name" aria-controls="gene-plot-list">',
+        '<p class="gene-plot-count" aria-live="polite"></p>',
+        '<nav class="gene-plot-pages" role="tablist" aria-label="Gene plot pages"></nav>',
+        '<div id="gene-plot-list" class="gene-plot-list" role="tabpanel">', sep="")
+    number <- 0
+    for (tn in unique(selected_genes$taxon)) {
+        tips <- Reduce(intersect, list(pz.db$trees[[tn]]$tip.label,
+                                       colnames(pz.db$gene.presence[[tn]]),
+                                       names(phenotype)[is.finite(phenotype)]))
+        tree <- ggtree::ggtree(ape::keep.tip(pz.db$trees[[tn]], tips),
+                               layout="circular")
+        genes <- selected_genes[selected_genes$taxon == tn, ]
+        for (i in seq_len(nrow(genes))) {
+            number <- number + 1
+            g <- genes[i, ]
+            subtitle <- paste(
+                paste(strwrap(g$description, width=65), collapse="\n"),
+                paste0(tools::toTitleCase(opts('taxon_level')), ": ", tn),
+                if (g$significant) "Significant" else "Not significant / not tested",
+                sprintf("%s; q=%.2g; effect=%.2g; relative PD=%.3g; carriers=%d/%d",
+                        if (is.na(g$direction)) "Untested" else as.character(g$direction),
+                        g$q.value, g$effect.size, g$relative_pd,
+                        g$n_present, g$n_species), sep="\n")
+            plot <- phylogenize:::double_ring(
+                tree, phenotype, pz.db$gene.presence[[tn]][g$gene, ],
+                pheno.scale, name=paste("Gene:", g$gene), desc=subtitle,
+                taxonomy=pz.db$taxonomy, .opts=opts)
+            phylogenize:::print.gene.ring(plot, tn, g$gene, number, .opts=opts,
+                                          asset_dir=selection$asset_dir)
+        }
+    }
+    cat('</div></div>\n<style>',
+        '#gene-plot-gallery .gene-plot-pages { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:16px; }',
+        '#gene-plot-gallery .gene-plot-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:20px; }',
+        '#gene-plot-gallery .gene-plot-card { min-width:0; border-bottom:1px solid #ddd; padding-bottom:12px; }',
+        '#gene-plot-gallery .gene-plot-widget { display:block; width:100%; height:auto; aspect-ratio:1/1; border:0; }',
+        '#gene-plot-gallery .gene-plot-downloads a { margin-right:10px; }',
+        '</style>\n<script>\n',
+        paste(readLines(system.file("rmd", "gene-plots.js", package="phylogenize")),
+              collapse="\n"), '\n</script>\n', sep="")
+}
+```
+
+# Output files
+
+```{r downloads, echo=FALSE, results='asis'}
+cat('<p><a href="', phylogenize:::report.html.escape(selection$csv_file),
+    '" download>Download matching genes (CSV)</a></p>\n', sep="")
+```

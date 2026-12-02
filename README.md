@@ -120,11 +120,13 @@ If you are using shotgun metagenomes, you will need to first quantify species ab
 
 To use GlobDB, you will need to run taxonomic assignment using Sylph using GlobDB's pregenerated Sylph database found [here](https://fileshare.lisc.univie.ac.at/globdb/globdb_r226/taxonomic_profiling/)
 
-Finally, you will want to make the taxon names from Bracken match the IDs in Phylogenize2. You can check this by seeing if the sampleid column's values match the values in the selected databases `cluster` column in the taxonomy file (i.e mouse-gut-taxonomy.csv). Additionally, you may wish to merge any technical replicates for the same biological sample (as these will lead to overconfident predictions). There is a script to perform this under `shotgun_kraken2_example` called `parse-bracken.R`. You can run this script as follows:
+Finally, you will want to make the taxon names from Bracken match the IDs in Phylogenize2. You can check this by seeing if the sampleid column's values match the values in the selected databases `cluster` column in the taxonomy file (i.e mouse-gut-taxonomy.csv). Additionally, you may wish to merge any technical replicates for the same biological sample (as these will lead to overconfident predictions). There is a script to perform this under `shotgun_kraken2_example` called `parse_bracken.R`. You can run this script as follows:
 
 ```
 Rscript parse_bracken.R -t [path to taxonomy file] -i [path to bracken output files] -o [path to output tab-separated file] -m [path to metadata file]
 ```
+
+The command-line parser uses base R. Run `Rscript parse_bracken.R --help` for all options.
 
 The last option (`-m`) is optional, but allows you to provide a tab-separated file with "sample" and "run" columns that will merge any runs belonging to the same sample. The taxonomy file provided should be the one in the Phylogenize2 database that you are using (e.g. `mouse-gut-taxonomy.csv`). (If you are having trouble finding the path where a database was installed, try looking under the directory where Phylogenize2 was installed, which you should be able to see by running `system.file(package="phylogenize")` in R.)
 
@@ -234,6 +236,17 @@ If the BIOM file contains only the abundance matrix and your metadata are in a s
 
 For long analyses, it can be useful to separate computation from report rendering. `phylogenize_core()` runs the analysis and returns the full result object. `render_core_report()` creates a report from an existing result object.
 
+The main HTML report starts with a **Browse families** selector listing the
+available taxa. Click a family such as **Lachnospiraceae** to show its phenotype
+distributions, trees, gene association heatmaps, and summary/enrichment table
+rows throughout the report. Click additional families to compare them, or
+**All taxa** to restore the full view. The search box helps find names in long
+lists. Runs at other taxonomic ranks list the modeled taxa at that rank.
+Filtering works in the saved HTML without R or an internet connection; full
+CSV downloads retain all analyzed taxa. To add the selector to an older report,
+reload the updated package and re-render the saved core object as below; no
+association tests need to be rerun.
+
 ```r
 core <- phylogenize_core(
   abundance_file = "data/abundance.tsv",
@@ -258,6 +271,74 @@ render_core_report(
   out_dir = "output/human_gut_prevalence"
 )
 ```
+
+The main report contains global summaries, heat maps, enrichment results, and
+the `gene-pd.csv` export. Double-ring gene profiles are generated separately from
+the same saved core object, without rerunning association tests:
+
+```r
+# Inspect an exact gene ID, including a nonsignificant or untested gene.
+render_gene_report(core, genes = "your_gene_id",
+                   output_file = "gene.html", out_dir = "output/profiles")
+
+# Plot significant genes in a modeled taxonomic family.
+render_gene_report(core, families = "Lachnospiraceae",
+                   output_file = "family.html", out_dir = "output/profiles")
+
+# Find significant genes whose annotation contains either search term.
+render_gene_report(core, keywords = c("transport", "kinase"),
+                   output_file = "annotation.html", out_dir = "output/profiles")
+
+# Combine selections and optionally limit the plots per family and direction.
+render_gene_report(core, families = "Lachnospiraceae", keywords = "transport",
+                   gene_plot_max = 20, output_file = "family-transport.html",
+                   out_dir = "output/profiles")
+```
+
+`genes` and `families` accept vectors of exact, case-sensitive names. `keywords`
+matches any supplied term as a literal, case-insensitive substring of gene
+descriptions or annotation accessions. Different selections are intersected;
+keyword searches always require significance in that family. Family selection
+requires a core analysis at `taxon_level="family"`; gene and keyword searches
+also work at other modeled ranks. Gene reports require species phenotypes.
+
+Each report includes a matching-genes CSV, interactive plots, and PNG/SVG/PDF
+downloads. Plot filters `gene_plot_pd`, `gene_plot_max`, and `gene_plot_ids`
+apply to these focused reports. Keep each report's `<report-name>-plots` folder
+beside its HTML file when sharing; reports with different file names can use the
+same output directory.
+
+#### Example report figures
+
+The previews below show the global report and the separate gene-profile report.
+They use simulated species, fictional families, and synthetic genes to illustrate
+the output; they do not represent biological findings.
+
+**Interactive examples:** [download the gallery ZIP](docs/report-examples.zip),
+extract it, and open `report-examples.html` in your browser. Hover, zoom, and table
+filtering work without R or an internet connection. You can also open
+[the HTML gallery](docs/report-examples.html) from a local checkout. GitHub's
+README view shows static previews; on GitHub, download the HTML with **Download
+raw file** to use its interactive controls. See the
+[gallery notes](docs/README.md) for details and instructions to regenerate it.
+
+**Phenotype tree — global report.** Tips are colored by the modeled phenotype.
+The interactive version supports hover labels and zoom.
+
+![Example phenotype tree with simulated species colored from low to high prevalence](docs/figures/phenotype-tree.png)
+
+**Gene association heatmap — global report.** Gene-presence patterns are aligned
+with the phenotype tree. Colored tiles show presence and white tiles show
+absence. This figure is static in the report.
+
+![Example gene association heatmap aligned with a simulated family tree](docs/figures/gene-heatmap.png)
+
+**Double-ring gene profile — focused report.** The inner ring shows phenotype;
+the outer ring shows gene presence in black and absence in white. The interactive
+gallery includes both positive and negative associations and a filterable table
+of matching genes.
+
+![Example double-ring profile showing prevalence and gene presence across simulated species](docs/figures/gene-profile.png)
 
 #### Common options
 

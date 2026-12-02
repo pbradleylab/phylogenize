@@ -110,13 +110,14 @@ get.pheno.plotting.scales.specificity <- function(phenotype,
                                                   ...,
                                                   .opts=NULL) {
     opts <- pz.resolve.options(..., .opts=.opts)
-    phenoLimits <- c(phenoP - 1 * sd(phenotype),
-                     phenoP + 1 * sd(phenotype))
+    # Include every phenotype while keeping the neutral value centered.
+    phenoLimits <- phenoP + c(-1, 1) *
+        max(abs(phenotype - phenoP), na.rm=TRUE)
     phenoLimitsTaxon <- lapply(trees, function(tr) {
         phi <- shared.named.values(phenotype, tr$tip.label) %>%
             na.omit %>%
             unique
-        c(phenoP - (1 * sd(phi)), phenoP + (1 * sd(phi)))
+        phenoP + c(-1, 1) * max(abs(phi - phenoP), na.rm=TRUE)
     })
     phenoColors <- c(low.col=opts('spec_color_low'),
                      mid.col=opts('spec_color_mid'),
@@ -185,11 +186,15 @@ plot.phenotype.trees <- function(phenotype,
 #' }
 #' @param phenotype A named vector with the phenotype values for each species.
 #' @param pz.db A database containing a \code{taxonomy} and \code{trees}.
-#' @return A ggplot object with the phenotype distribution plotted per taxon.
+#' @param combine Combine up to six taxa per page. If FALSE, return one named
+#'   plot per taxon for individually filterable report panels.
+#' @return A list of phenotype distribution plots. With \code{combine=FALSE},
+#'   plots are named by taxon; otherwise they are grouped into pages of up to six.
 #' @export plot.pheno.distributions
 plot.pheno.distributions <- function(phenotype,
                                      pz.db,
                                      ...,
+                                     combine=TRUE,
                                      .opts=NULL) {
     opts <- pz.resolve.options(..., .opts=.opts)
     kept.species <- Reduce(c, lapply(pz.db$trees, function(x) x$tip.label))
@@ -218,7 +223,7 @@ plot.pheno.distributions <- function(phenotype,
         dplyr::mutate(plots = purrr::map2(data, taxon, ~ {
             p <- ggplot2::ggplot(.x, ggplot2::aes(pheno, fill=.y)) +
                 ggplot2::geom_density() +  
-                ggplot2::xlab(opts('which_phenotype')) +
+                ggplot2::xlab(stringr::str_replace(opts('which_phenotype'), "^.", toupper)) +
                 ggplot2::ggtitle(.y) +
                 ggplot2::theme_minimal() + 
                 ggplot2::scale_fill_manual(values = setNames(color_palette,
@@ -227,10 +232,12 @@ plot.pheno.distributions <- function(phenotype,
             return(p)
         })) %>%
         dplyr::ungroup() %>%
-        dplyr::select(plots) %>%
+        dplyr::select(taxon, plots) %>%
         tibble::deframe()
     
-    # Group the ggplots into sets of 10 with them already being ordered from the
+    if (!combine) return(distros)
+
+    # Group the ggplots into sets of six with them already being ordered from the
     # groups with the most individuals to the least for node tips in the kept
     # taxon
     combine_plots <- function(plots, ncol = 2) {
@@ -397,7 +404,9 @@ single.cluster.plot <- function(gene.presence,
     if (opts('which_phenotype') == "prevalence") {
         p <- p + ggplot2::scale_color_gradient(
             low=plotted.tree$cols["low.col"],
-            high=plotted.tree$cols["high.col"])
+            high=plotted.tree$cols["high.col"],
+            limits=plotted.tree$lims,
+            breaks=seq(plotted.tree$lims[1], plotted.tree$lims[2], length.out=3))
     } else if (opts('which_phenotype') %in% c("specificity",
                                               "correlation",
                                               "abundance",
@@ -406,7 +415,9 @@ single.cluster.plot <- function(gene.presence,
             low=plotted.tree$cols["low.col"],
             mid=plotted.tree$cols["mid.col"],
             high=plotted.tree$cols["high.col"],
-            midpoint=mean(plotted.tree$lims))
+            midpoint=mean(plotted.tree$lims),
+            limits=plotted.tree$lims,
+            breaks=seq(plotted.tree$lims[1], plotted.tree$lims[2], length.out=3))
     }
     
     if (length(sig.genes) == 0) { return(p) }
@@ -460,7 +471,8 @@ single.cluster.plot <- function(gene.presence,
         ggplot2::scale_fill_gradient(low = opts('gene_color_absent'),
                                      high = opts('gene_color_present'),
                                      na.value = opts('gene_color_absent')) +
-        ggplot2::labs(color=opts("which_phenotype"), fill="gene presence") +
+        ggplot2::labs(color=stringr::str_replace(opts("which_phenotype"), "^.", toupper),
+                       fill="gene presence") +
         ggplot2::scale_shape(guide="none")
     tmp
 }
@@ -491,6 +503,374 @@ get_rel_pd <- function(gene, tree, flip_sign=TRUE, ..., .opts=NULL) {
     return(gene_pd/total_pd)
 }
 
+
+#' Get the run's significant taxon/gene pairs after presence filtering.
+#' @noRd
+gene.significant.pairs <- function(signif.genes) {
+    dplyr::bind_rows(lapply(c("pos.sig.thresh", "neg.sig.thresh"), function(s) {
+        genes <- signif.genes[[s]]
+        tibble::tibble(taxon=rep(as.character(names(genes)), lengths(genes)),
+                       gene=as.character(unlist(genes, use.names=FALSE)))
+    })) |>
+        dplyr::distinct()
+}
+
+#' Collapse annotations to one searchable description per gene.
+#' @noRd
+gene.report.annotations <- function(pz.db, signif.genes, genes=NULL) {
+    sources <- list(pz.db$gene.to.fxn, signif.genes$pos.sig.descs,
+                     signif.genes$neg.sig.descs)
+    annotations <- dplyr::bind_rows(lapply(sources, function(tbl) {
+        if (!is.null(genes) && "gene" %in% names(tbl)) {
+            tbl <- tbl[tbl$gene %in% genes, , drop=FALSE]
+        }
+        tbl
+    }))
+    empty <- tibble::tibble(gene=character(), description=character(),
+                            annotation=character())
+    if (!"gene" %in% names(annotations) || nrow(annotations) == 0) return(empty)
+    text <- function(columns) {
+        columns <- intersect(columns, names(annotations))
+        if (length(columns) == 0) return(rep("", nrow(annotations)))
+        apply(as.data.frame(annotations[, columns, drop=FALSE]), 1, function(x) {
+            paste(unique(x[!is.na(x) & nzchar(x)]), collapse="; ")
+        })
+    }
+    tibble::tibble(
+        gene=as.character(annotations$gene),
+        description=text(c("function", "description")),
+        annotation=text(c("function", "description", "accession"))
+    ) |>
+        dplyr::group_by(gene) |>
+        dplyr::summarise(dplyr::across(c(description, annotation),
+            ~ paste(unique(.x[nzchar(.x)]), collapse="; ")), .groups="drop")
+}
+
+#' Summarize relative PD of species carrying significant or requested genes.
+#' @noRd
+gene.pd.table <- function(pz.db, phenotype, signif.genes, ..., .opts=NULL,
+                           .results=NULL) {
+    opts <- pz.resolve.options(..., .opts=.opts)
+    results <- .results
+    if (is.null(results)) {
+        if (is.null(signif.genes$results.matrix)) return(NULL)
+        results <- dplyr::semi_join(signif.genes$results.matrix,
+                                    gene.significant.pairs(signif.genes),
+                                    by=c("taxon", "gene"))
+    }
+    if (nrow(results) == 0) return(NULL)
+    pd <- lapply(unique(results$taxon), function(tn) {
+        tr <- pz.db$trees[[tn]]
+        mtx <- pz.db$gene.presence[[tn]]
+        tips <- Reduce(intersect, list(tr$tip.label, colnames(mtx),
+                                       names(phenotype)[is.finite(phenotype)]))
+        genes <- intersect(results$gene[results$taxon == tn], rownames(mtx))
+        if (length(tips) < 2 || length(genes) == 0) return(NULL)
+        tr <- ape::keep.tip(tr, tips)
+        mtx <- mtx[genes, tips, drop=FALSE]
+        valid_lengths <- !is.null(tr$edge.length) &&
+            all(is.finite(tr$edge.length)) && all(tr$edge.length >= 0) &&
+            sum(tr$edge.length) > 0
+        rel_pd <- vapply(genes, function(g) {
+            gvec <- mtx[g, ]
+            if (!valid_lengths || any(!is.finite(gvec))) return(NA_real_)
+            if (!any(gvec > opts('gene_min_frac'))) return(0)
+            get_rel_pd(gvec, tr, flip_sign=FALSE, .opts=opts)
+        }, numeric(1))
+        n_present <- as.numeric(Matrix::rowSums(mtx > opts('gene_min_frac')))
+        tibble::tibble(taxon=tn, gene=genes, relative_pd=rel_pd,
+                       n_present=n_present, n_species=length(tips),
+                       fraction_present=n_present / length(tips))
+    })
+    pd <- dplyr::bind_rows(pd)
+    if (nrow(pd) == 0) return(NULL)
+    results <- dplyr::inner_join(results, pd, by=c("taxon", "gene"))
+    if (!"description" %in% names(results)) {
+        descs <- gene.report.annotations(pz.db, signif.genes, results$gene) |>
+            dplyr::select(gene, description)
+        results <- dplyr::left_join(results, descs, by="gene")
+    }
+    results$description[is.na(results$description)] <- ""
+    results$direction <- factor(ifelse(results$effect.size > 0,
+                                       "Positive", "Negative"),
+                                  levels=c("Positive", "Negative"))
+    dplyr::arrange(results, taxon, direction, q.value,
+                   dplyr::desc(abs(effect.size)), gene)
+}
+
+#' Select genes before calculating PD or constructing any plots.
+#' @noRd
+gene.report.data <- function(core, genes=NULL, families=NULL, keywords=NULL,
+                              ..., .opts=NULL) {
+    opts <- pz.resolve.options(..., .opts=.opts)
+    filters <- list(genes=genes, families=families, keywords=keywords)
+    for (name in names(filters)) {
+        value <- filters[[name]]
+        if (!is.null(value) && (!is.character(value) || length(value) == 0 ||
+            anyNA(value) || any(!nzchar(trimws(value))))) {
+            pz.error(paste0(name, " must be a nonempty character vector"), .opts=opts)
+        }
+    }
+    if (all(vapply(filters, is.null, logical(1)))) {
+        pz.error("Supply at least one of genes, families, or keywords", .opts=opts)
+    }
+    if (!is.null(families) && opts('taxon_level') != "family") {
+        pz.error("Family selection requires a core analysis at taxon_level='family'",
+                 .opts=opts)
+    }
+    pd_range <- opts('gene_plot_pd')
+    max_plots <- opts('gene_plot_max')
+    if (!is.numeric(pd_range) || length(pd_range) != 2 ||
+        any(!is.finite(pd_range)) || pd_range[1] < 0 || pd_range[2] > 1 ||
+        pd_range[1] > pd_range[2]) {
+        pz.error("gene_plot_pd must be a minimum and maximum between 0 and 1", .opts=opts)
+    }
+    if (!is.numeric(max_plots) || length(max_plots) != 1 || is.na(max_plots) ||
+        max_plots < 0 || max_plots != trunc(max_plots)) {
+        pz.error("gene_plot_max must be a nonnegative integer or Inf", .opts=opts)
+    }
+    pz.db <- core$list_pheno$pz.db
+    phenotype <- core$list_pheno$phenotype_results$phenotype
+    if (is.null(phenotype) || is.null(names(phenotype)) ||
+        !any(is.finite(phenotype))) {
+        pz.error("Gene reports require named species phenotypes in core$list_pheno$phenotype_results",
+                 .opts=opts)
+    }
+    signif.genes <- core$list_signif
+    sig <- gene.significant.pairs(signif.genes)
+    results <- signif.genes$results.matrix
+    if (is.null(results)) {
+        results <- tibble::tibble(taxon=character(), gene=character(),
+                                  effect.size=double(), p.value=double(), q.value=double())
+    }
+    # An exact ID may also be inspected when it was not significant or tested.
+    if (!is.null(genes)) {
+        taxa <- intersect(names(pz.db$trees), names(pz.db$gene.presence))
+        if (!is.null(families)) taxa <- intersect(taxa, families)
+        requested <- dplyr::bind_rows(lapply(taxa, function(tn) {
+            ids <- intersect(genes, rownames(pz.db$gene.presence[[tn]]))
+            tibble::tibble(taxon=rep(tn, length(ids)), gene=ids)
+        }))
+        if (nrow(requested) == 0) return(NULL)
+        results <- dplyr::left_join(requested, results, by=c("taxon", "gene"))
+    }
+    if (!is.null(families)) results <- results[results$taxon %in% families, ]
+    sig$significant <- TRUE
+    results <- dplyr::left_join(results, sig, by=c("taxon", "gene"))
+    results$significant[is.na(results$significant)] <- FALSE
+    if (is.null(genes) || !is.null(keywords)) {
+        results <- results[results$significant, ]
+    }
+    annotations <- gene.report.annotations(pz.db, signif.genes, results$gene)
+    results <- dplyr::left_join(results, annotations, by="gene")
+    results$annotation[is.na(results$annotation)] <- ""
+    if (!is.null(keywords)) {
+        matches <- vapply(keywords, function(word) {
+            grepl(tolower(word), tolower(results$annotation), fixed=TRUE)
+        }, logical(nrow(results)))
+        results <- results[rowSums(matrix(matches, nrow=nrow(results),
+                                           ncol=length(keywords))) > 0, ]
+    }
+    if (!is.null(opts('gene_plot_ids'))) {
+        results <- results[results$gene %in% opts('gene_plot_ids'), ]
+    }
+    if (nrow(results) == 0) return(NULL)
+    results$annotation <- NULL
+    pd <- gene.pd.table(pz.db, phenotype, signif.genes, .opts=opts, .results=results)
+    if (is.null(pd)) return(NULL)
+    # Unavailable PD is still plottable without a requested PD restriction.
+    pd$selected <- if (identical(as.numeric(pd_range), c(0, 1))) {
+        rep(TRUE, nrow(pd))
+    } else {
+        is.finite(pd$relative_pd) & pd$relative_pd >= pd_range[1] &
+            pd$relative_pd <= pd_range[2]
+    }
+    pd |>
+        dplyr::group_by(taxon, direction) |>
+        dplyr::mutate(selected=selected & cumsum(selected) <= max_plots) |>
+        dplyr::ungroup()
+}
+
+#' Add phenotype and gene-presence rings to a circular ggtree plot.
+#' @noRd
+double_ring <- function(tree, phenotype, gene, scale, name="", desc="", taxonomy=NULL,
+                         ..., .opts=NULL) {
+    opts <- pz.resolve.options(..., .opts=.opts)
+    tips <- tree$data[tree$data$isTip, c("label", "x", "y")]
+    tips$species <- tips$label
+    if (!is.null(taxonomy)) {
+        tips$species <- taxonomy$species[match(tips$label, taxonomy$cluster)]
+    }
+    missing_species <- is.na(tips$species) | tips$species == ""
+    tips$species[missing_species] <- tips$label[missing_species]
+    tips$pheno <- unname(phenotype[tips$label])
+    tips$geno <- factor(ifelse(gene[tips$label] > opts('gene_min_frac'),
+                               "Present", "Absent"),
+                          levels=c("Absent", "Present"))
+    limits <- scale$limits
+    if (opts('which_phenotype') == "prevalence") {
+        tips$pheno <- 100 * logistic(tips$pheno)
+        limits <- 100 * logistic(limits)
+        pheno_scale <- ggplot2::scale_fill_gradient(
+            name="Frequency (%)", low=scale$colors['low.col'],
+            high=scale$colors['high.col'], limits=limits, oob=scales::squish)
+    } else {
+        pheno_scale <- ggplot2::scale_fill_gradient2(
+            name=stringr::str_replace(opts('which_phenotype'), "^.", toupper),
+            low=scale$colors['low.col'],
+            mid=scale$colors['mid.col'], high=scale$colors['high.col'],
+            midpoint=scale$zero, limits=limits, oob=scales::squish,
+            breaks=c(limits[1], scale$zero, limits[2]))
+    }
+    tips$tooltip <- paste0(report.html.escape(tips$species), "<br>",
+                           report.html.escape(tips$label), "<br>Gene: ",
+                           tips$geno, "<br>Phenotype: ", signif(tips$pheno, 4))
+    radius <- max(tree$data$x)
+    width <- if (radius > 0) radius * 0.04 else 0.04
+    tree +
+        ggiraph::geom_point_interactive(
+            data=tips, inherit.aes=FALSE, show.legend=FALSE,
+            mapping=ggplot2::aes(x=x, y=y, tooltip=tooltip, data_id=label),
+            shape=21, size=1.5, fill="white", colour="grey35") +
+        ggplot2::geom_tile(data=tips, inherit.aes=FALSE,
+                           mapping=ggplot2::aes(x=radius + 2 * width,
+                                                y=y, fill=pheno),
+                           width=width, height=1) +
+        ggplot2::geom_tile(data=tips, inherit.aes=FALSE,
+                           mapping=ggplot2::aes(x=radius + 4 * width, y=y),
+                           fill="white", width=width, height=1) +
+        ggplot2::geom_tile(data=tips, inherit.aes=FALSE,
+                           mapping=ggplot2::aes(x=radius + 4 * width,
+                                                y=y, alpha=geno),
+                           fill="black", width=width, height=1) +
+        pheno_scale +
+        ggplot2::scale_alpha_manual(name="Gene presence",
+                                    values=c(Absent=0, Present=1), drop=FALSE) +
+        ggplot2::ggtitle(name, subtitle=desc) +
+        ggplot2::theme(plot.title=ggplot2::element_text(size=18, face="bold"),
+                        plot.subtitle=ggplot2::element_text(size=11))
+}
+
+#' Escape report labels used in HTML text and attributes.
+#' @noRd
+report.html.escape <- function(x) {
+    x <- gsub("&", "&amp;", x, fixed=TRUE)
+    x <- gsub("<", "&lt;", x, fixed=TRUE)
+    x <- gsub(">", "&gt;", x, fixed=TRUE)
+    gsub('"', "&quot;", x, fixed=TRUE)
+}
+
+#' Available taxa with plots or association/enrichment rows in the main report.
+#' @noRd
+report.taxa <- function(core) {
+    trees <- core$list_pheno$pz.db$trees
+    tree_taxa <- names(trees)[vapply(trees, function(tr) length(tr$tip.label) > 1,
+                                     logical(1))]
+    taxa <- c(tree_taxa, names(core$list_signif$pos.sig),
+               names(core$list_signif$neg.sig), core$list_signif$results.matrix$taxon,
+               core$enr_tbls$Taxon)
+    sort(unique(as.character(taxa[!is.na(taxa) & nzchar(taxa)])))
+}
+
+#' Print the standalone report's taxon selector and embedded assets.
+#' @noRd
+report.taxon.selector <- function(taxa, taxon_level="family") {
+    plural <- unname(c(family="families", genus="genera", order="orders",
+                        class="classes", phylum="phyla")[taxon_level])
+    if (length(plural) != 1 || is.na(plural)) plural <- "taxa"
+    cat('<section id="pz-taxon-filter" aria-label="Filter report by taxon">\n',
+        '<h2>Browse ', report.html.escape(plural), '</h2>\n',
+        '<p>Click a name to focus this report. Select more names to compare taxa, ',
+        'or choose All taxa to reset. Plots and table rows follow your selection.</p>\n',
+        '<label for="pz-taxon-search">Find an available taxon</label>\n',
+        '<input id="pz-taxon-search" type="search" class="form-control" ',
+        'placeholder="Search taxon names" aria-controls="pz-taxon-choices">\n',
+        '<button id="pz-taxon-all" type="button" class="btn btn-primary" ',
+        'aria-pressed="true">All taxa</button>\n',
+        '<div id="pz-taxon-choices" role="group" aria-label="Available taxa">\n', sep="")
+    for (taxon in taxa) {
+        label <- report.html.escape(taxon)
+        cat('<button type="button" class="btn btn-default pz-taxon-choice" ',
+            'data-pz-choice="', label, '" aria-pressed="false">', label,
+            '</button>\n', sep="")
+    }
+    cat('</div>\n<p id="pz-taxon-search-empty" hidden>No taxon names match your search.</p>\n',
+        '<p id="pz-taxon-status" role="status" aria-live="polite"></p>\n',
+        '<p class="pz-taxon-note">Full output files contain all analyzed taxa.</p>\n',
+        '</section>\n<style>\n',
+        paste(readLines(system.file("rmd", "report-taxa.css", package="phylogenize")),
+              collapse="\n"), '\n</style>\n<script>\n',
+        paste(readLines(system.file("rmd", "report-taxa.js", package="phylogenize")),
+              collapse="\n"), '\n</script>\n', sep="")
+}
+
+#' Print named plots in individually tagged taxon panels, retaining widgets.
+#' @noRd
+report.taxon.plots <- function(plots, label, grid=FALSE, captions=names(plots)) {
+    keep <- !vapply(plots, is.null, logical(1))
+    plots <- plots[keep]
+    captions <- captions[keep]
+    cat('<div class="pz-tax-group', if (grid) ' pz-tax-grid' else '', '">\n\n',
+        '<p class="pz-tax-empty" hidden>No plots are available for the selected ',
+        'taxa in this section.</p>\n\n', sep="")
+    if (length(plots) > 0) {
+        chunks <- lapply(seq_along(plots), function(i) {
+            paste0('<div class="pz-tax-card" data-pz-taxon="',
+                report.html.escape(names(plots)[i]), '">\n\n',
+                '<p class="pz-tax-caption"><strong>', report.html.escape(captions[i]),
+                '</strong></p>\n\n',
+                '```{r ', label, '-', i, ', echo=FALSE, warning=FALSE, message=FALSE}\n',
+                'plots[[', i, ']]\n```\n\n</div>\n\n')
+        })
+        cat(knitr::knit_child(text=unlist(chunks), envir=environment(), quiet=TRUE))
+    }
+    cat('\n</div>\n')
+}
+
+#' Mark a DataTable for the global selector without replacing its own filters.
+#' @noRd
+report.taxon.table <- function(widget, column) {
+    htmlwidgets::onRender(widget, "function(el, x, data) {
+        el.classList.add('pz-tax-table');
+        el.setAttribute('data-pz-tax-column', Number(data.column));
+        document.dispatchEvent(new Event('pz:tax-table-ready'));
+    }", data=list(column=as.integer(column - 1)))
+}
+
+#' Print an interactive gene plot with image downloads.
+#' @noRd
+print.gene.ring <- function(plot, taxon, gene, number, ..., .opts=NULL,
+                             asset_dir="gene-plots") {
+    opts <- pz.resolve.options(..., .opts=.opts)
+    label <- report.html.escape(paste(taxon, gene, sep=": "))
+    stem <- paste0(sprintf("gene-%04d-", number),
+                    substr(gsub("[^[:alnum:]_.-]", "_", paste(taxon, gene, sep="-")),
+                           1, 120))
+    plot_dir <- file.path(opts('out_dir'), asset_dir)
+    dir.create(plot_dir, recursive=TRUE, showWarnings=FALSE)
+    cat('<div class="gene-plot-card" data-taxon="', report.html.escape(taxon),
+        '" data-gene="', report.html.escape(gene), '">\n',
+        '<p><strong>', label, '</strong></p>\n', sep="")
+    widget <- ggiraph::girafe(
+        ggobj=plot, width_svg=8, height_svg=8,
+        options=list(ggiraph::opts_toolbar(saveaspng=FALSE, hidden="selection"),
+                      ggiraph::opts_zoom(min=1, max=10)))
+    html <- file.path(plot_dir, paste0(stem, ".html"))
+    htmlwidgets::saveWidget(widget, html, selfcontained=FALSE, libdir="lib",
+                            title=gene)
+    cat('<iframe class="gene-plot-widget" data-external="1" title="', label,
+        '" data-src="', report.html.escape(asset_dir), '/', basename(html),
+        '" loading="lazy"></iframe>\n', sep="")
+    cat('<p class="gene-plot-downloads">Save: ')
+    for (format in c("png", "svg", "pdf")) {
+        path <- file.path(plot_dir, paste0(stem, ".", format))
+        ggplot2::ggsave(path, plot, width=8, height=8, dpi=300, bg="white")
+        cat('<a download="', basename(path), '" href="', report.html.escape(asset_dir),
+            '/', basename(path),
+            '">', toupper(format), '</a> ', sep="")
+    }
+    cat("</p></div>\n")
+}
 
 #' Make a pretty enrichment table.
 #'
@@ -533,9 +913,10 @@ output.enr.table <- function(enr.table) {
 #' @param taxonomy A dataframe with the taxonomic information.
 #' @param reduced.phy A reduced phylogenetic tree (phylo)
 #' @param ctree a graphed phylogenetic tree object
+#' @param phenotype Original named tip phenotypes for labels, before color clipping.
 #' @return a graphed phylogenetic tree object with edited labels and color
 #'   column
-change_tree_plot_internals <- function(taxonomy, reduced.phy, ctree) {
+change_tree_plot_internals <- function(taxonomy, reduced.phy, ctree, phenotype=NULL) {
     # Map the colors to the tree object directly to use ggplotly later for
     # interactive trees
     tax_filt <- taxonomy[taxonomy$cluster %in% ctree$data$label,
@@ -551,12 +932,17 @@ change_tree_plot_internals <- function(taxonomy, reduced.phy, ctree) {
         dplyr::left_join(tax_filt, by = "cluster") %>%
         dplyr::left_join(tax_colors, by = "cluster")
     ctree_data$color <- ifelse(is.na(ctree_data$color), 0, ctree_data$color)
+    ctree_data$phenotype <- if (is.null(phenotype)) {
+        ctree_data$color
+    } else {
+        unname(phenotype[ctree_data$cluster])
+    }
     ctree_data$label <- ifelse(is.na(ctree_data$species),
                                ctree_data$label,
                                ctree_data$species)
     ctree$data <- ctree_data
     
-    ctree$data$rounded <- signif(ctree$data$color, digits = 2)
+    ctree$data$rounded <- signif(ctree$data$phenotype, digits = 6)
     ctree$data$label <- ifelse(
         is.na(ctree$data$label),
         ctree$data$label,
@@ -657,13 +1043,17 @@ gg.cont.tree <- function(phy,
                                                       high = colors["high.col"],
                                                       mid = colors["mid.col"],
                                                       midpoint = mean(cLimits),
+                                                      limits = cLimits,
+                                                      breaks = seq(cLimits[1], cLimits[2], length.out=3),
                                                       guide = "colorbar",
-                                                      name = cName)
+                                                      name = stringr::str_replace(cName, "^.", toupper))
         } else {
             cColors <- ggplot2::scale_color_gradient(low = colors["low.col"],
                                                      high = colors["high.col"],
+                                                     limits = cLimits,
+                                                     breaks = seq(cLimits[1], cLimits[2], length.out=3),
                                                      guide = "colorbar",
-                                                     name = cName)
+                                                     name = stringr::str_replace(cName, "^.", toupper))
         }
         
         # plot trees
@@ -683,7 +1073,8 @@ gg.cont.tree <- function(phy,
         }
         
         # Make the plots so that they can be graphed interactively or non-interactively later on
-        ctree <- change_tree_plot_internals(taxonomy, reduced.phy, ctree)
+        ctree <- change_tree_plot_internals(taxonomy, reduced.phy, ctree,
+                                            phenotype=ctrait)
         
         if (plot) {ctree}
         
@@ -791,6 +1182,7 @@ add.plotly.tree.branches <- function(interactive_tree,
 #' @param plabel String. Name of the phenotype that was calculated. Used for legend.
 #' @export
 non.interactive.plot <- function(tree.obj, file=NULL, name="taxon", plabel="phenotype") {
+    plabel <- stringr::str_replace(plabel, "^.", toupper)
     
     valid_labels <- subset(tree.obj$tree$data, !is.na(label))
 
@@ -799,11 +1191,15 @@ non.interactive.plot <- function(tree.obj, file=NULL, name="taxon", plabel="phen
                           high = tree.obj$cols["high.col"],
                           mid = tree.obj$cols["mid.col"],
                           midpoint=mean(tree.obj$lims),
+                          limits=tree.obj$lims,
+                          breaks=seq(tree.obj$lims[1], tree.obj$lims[2], length.out=3),
                           guide = "colorbar",
                           name = plabel)
     } else {
         cColors <- ggplot2::scale_color_gradient(low = tree.obj$cols["low.col"],
                              high = tree.obj$cols["high.col"],
+                             limits=tree.obj$lims,
+                             breaks=seq(tree.obj$lims[1], tree.obj$lims[2], length.out=3),
                              guide = "colorbar",
                              name = plabel)
     }
@@ -949,7 +1345,8 @@ int.cluster.plot <- function(gene.presence,
         ggplot2::scale_fill_gradient(low = opts('gene_color_absent'),
                                      high = opts('gene_color_present'),
                                      na.value = opts('gene_color_absent')) +
-        ggplot2::labs(color=opts("which_phenotype"), fill="gene presence") +
+        ggplot2::labs(color=stringr::str_replace(opts("which_phenotype"), "^.", toupper),
+                       fill="gene presence") +
         ggplot2::scale_shape(guide="none")
     plotly::ggplotly(tmp)
 }

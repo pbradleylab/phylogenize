@@ -1,11 +1,4 @@
 #!/usr/bin/env Rscript
-suppressPackageStartupMessages({
-  library(readr)
-  library(dplyr)
-  library(tidyr)
-  library(purrr)
-  library(optparse)
-})
 
 ### utilities
 
@@ -19,15 +12,80 @@ min_nonzero <- function(x) min(x[x>0])
 
 ### parse arguments
 
-opt_list <- list(
-  make_option(c("-i", "--input"), type="character", help="path to input directory with bracken output files"),
-  make_option(c("-t", "--taxonomy"), type="character", help="path to Phylogenize2 taxonomy .csv table (for making species names match species IDs)"),
-  make_option(c("-m", "--metadata"), type="character", help="optional path to a metadata file that describes which runs should be merged (must have columns 'run' and 'sample')"),
-  make_option(c("-o", "--output"), type="character", help="path to output .tsv file"),
-  make_option(c("-u", "--underscores"), type="logical", default=TRUE, help="remove underscores from taxonomy file when matching")
-)
-prs <- OptionParser(option_list = opt_list)
-p <- parse_args(prs)
+usage <- function() {
+  cat(
+    "Usage: Rscript parse_bracken.R -i DIR -t FILE -o FILE [options]\n\n",
+    "Options:\n",
+    "  -i, --input DIR          Directory containing .bracken output files (required).\n",
+    "  -t, --taxonomy FILE      Phylogenize2 taxonomy CSV file (required).\n",
+    "  -o, --output FILE        Output TSV count table (required).\n",
+    "  -m, --metadata FILE      Optional TSV with 'run' and 'sample' columns;\n",
+    "                           merge runs belonging to the same sample.\n",
+    "  -u, --underscores BOOL   Replace underscores with spaces when matching\n",
+    "                           species names (TRUE or FALSE; default: TRUE).\n",
+    "  -h, --help               Show this help message.\n\n",
+    "Options also accept --option=value.\n",
+    sep=""
+  )
+}
+
+parse_args <- function(args) {
+  if (any(args %in% c("-h", "--help"))) {
+    usage()
+    quit(save="no", status=0)
+  }
+  aliases <- c(
+    "-i"="input", "--input"="input",
+    "-t"="taxonomy", "--taxonomy"="taxonomy",
+    "-m"="metadata", "--metadata"="metadata",
+    "-o"="output", "--output"="output",
+    "-u"="underscores", "--underscores"="underscores"
+  )
+  opts <- list(underscores=TRUE)
+  fail <- function(...) stop(..., "\nUse --help for usage.", call.=FALSE)
+  i <- 1L
+  while (i <= length(args)) {
+    arg <- args[[i]]
+    equals <- regexpr("=", arg, fixed=TRUE)[[1]]
+    option <- if (equals > 0L) substr(arg, 1L, equals - 1L) else arg
+    if (!(option %in% names(aliases))) {
+      fail("Unknown option: ", option)
+    }
+    if (equals > 0L) {
+      value <- substring(arg, equals + 1L)
+    } else {
+      if (i == length(args) || startsWith(args[[i + 1L]], "-")) {
+        fail("Missing value for ", option)
+      }
+      i <- i + 1L
+      value <- args[[i]]
+    }
+    key <- aliases[[option]]
+    if (key == "underscores") {
+      value <- as.logical(value)
+      if (is.na(value)) fail(option, " must be TRUE or FALSE")
+    } else if (key != "metadata" && !nzchar(value)) {
+      fail("Missing value for ", option)
+    }
+    opts[[key]] <- value
+    i <- i + 1L
+  }
+  required <- c("input", "taxonomy", "output")
+  missing <- setdiff(required, names(opts))
+  if (length(missing) > 0L) {
+    fail("Missing required option(s): ", paste0("--", missing, collapse=", "))
+  }
+  opts
+}
+
+p <- parse_args(commandArgs(trailingOnly=TRUE))
+
+suppressPackageStartupMessages({
+  library(readr)
+  library(dplyr)
+  library(tidyr)
+  library(purrr)
+})
 
 ### script
 
