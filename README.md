@@ -236,6 +236,17 @@ If the BIOM file contains only the abundance matrix and your metadata are in a s
 
 For long analyses, it can be useful to separate computation from report rendering. `phylogenize_core()` runs the analysis and returns the full result object. `render_core_report()` creates a report from an existing result object.
 
+The main HTML report starts with a **Browse families** selector listing the
+available taxa. Click a family such as **Lachnospiraceae** to show its phenotype
+distributions, trees, gene association heatmaps, and summary/enrichment table
+rows throughout the report. Click additional families to compare them, or
+**All taxa** to restore the full view. The search box helps find names in long
+lists. Runs at other taxonomic ranks list the modeled taxa at that rank.
+Filtering works in the saved HTML without R or an internet connection; full
+CSV downloads retain all analyzed taxa. To add the selector to an older report,
+reload the updated package and re-render the saved core object as below; no
+association tests need to be rerun.
+
 ```r
 core <- phylogenize_core(
   abundance_file = "data/abundance.tsv",

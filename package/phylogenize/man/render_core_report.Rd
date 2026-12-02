@@ -43,4 +43,7 @@ Render an interactive report from a \code{phylogenize_core()} result object.
 This function renders from options stored in \code{core$options} plus any
 overrides supplied through \code{...}; it does not mutate \code{pz.options()}
 during rendering.
+The main HTML includes a taxon selector that filters plots and summary
+tables locally in the browser. Readers can select multiple taxa or restore
+all taxa without rerunning the analysis. Full output files retain all taxa.
 }

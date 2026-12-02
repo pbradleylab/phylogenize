@@ -1,0 +1,29 @@
+#pz-taxon-filter {
+    border: 1px solid #cbd5df;
+    border-radius: 6px;
+    padding: 16px;
+    margin: 20px 0 28px;
+    background: #f7f9fc;
+}
+#pz-taxon-filter h2 { margin-top: 0; font-size: 22px; }
+#pz-taxon-search { max-width: 420px; margin-bottom: 12px; }
+#pz-taxon-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 180px;
+    overflow: auto;
+    margin: 12px 0;
+    padding: 2px;
+}
+#pz-taxon-choices button { white-space: normal; overflow-wrap: anywhere; }
+#pz-taxon-filter button:focus-visible { outline: 3px solid #193f69; outline-offset: 2px; }
+#pz-taxon-status { font-weight: bold; margin-bottom: 6px; }
+.pz-taxon-note { color: #555; font-size: 0.9em; margin-bottom: 0; }
+.pz-tax-card { min-width: 0; margin: 12px 0 24px; }
+.pz-tax-caption { font-size: 1.05em; overflow-wrap: anywhere; }
+.pz-tax-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.pz-tax-grid img { max-width: 100%; height: auto; }
+.pz-tax-empty { grid-column: 1 / -1; padding: 12px; color: #555; }
+[data-pz-taxon][hidden], #pz-taxon-filter [hidden], .pz-tax-empty[hidden] { display: none !important; }
+@media print { #pz-taxon-filter input, #pz-taxon-choices { display: none; } }

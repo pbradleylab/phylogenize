@@ -186,11 +186,15 @@ plot.phenotype.trees <- function(phenotype,
 #' }
 #' @param phenotype A named vector with the phenotype values for each species.
 #' @param pz.db A database containing a \code{taxonomy} and \code{trees}.
-#' @return A ggplot object with the phenotype distribution plotted per taxon.
+#' @param combine Combine up to six taxa per page. If FALSE, return one named
+#'   plot per taxon for individually filterable report panels.
+#' @return A list of phenotype distribution plots. With \code{combine=FALSE},
+#'   plots are named by taxon; otherwise they are grouped into pages of up to six.
 #' @export plot.pheno.distributions
 plot.pheno.distributions <- function(phenotype,
                                      pz.db,
                                      ...,
+                                     combine=TRUE,
                                      .opts=NULL) {
     opts <- pz.resolve.options(..., .opts=.opts)
     kept.species <- Reduce(c, lapply(pz.db$trees, function(x) x$tip.label))
@@ -228,10 +232,12 @@ plot.pheno.distributions <- function(phenotype,
             return(p)
         })) %>%
         dplyr::ungroup() %>%
-        dplyr::select(plots) %>%
+        dplyr::select(taxon, plots) %>%
         tibble::deframe()
     
-    # Group the ggplots into sets of 10 with them already being ordered from the
+    if (!combine) return(distros)
+
+    # Group the ggplots into sets of six with them already being ordered from the
     # groups with the most individuals to the least for node tips in the kept
     # taxon
     combine_plots <- function(plots, ncol = 2) {
@@ -752,6 +758,83 @@ report.html.escape <- function(x) {
     x <- gsub("<", "&lt;", x, fixed=TRUE)
     x <- gsub(">", "&gt;", x, fixed=TRUE)
     gsub('"', "&quot;", x, fixed=TRUE)
+}
+
+#' Available taxa with plots or association/enrichment rows in the main report.
+#' @noRd
+report.taxa <- function(core) {
+    trees <- core$list_pheno$pz.db$trees
+    tree_taxa <- names(trees)[vapply(trees, function(tr) length(tr$tip.label) > 1,
+                                     logical(1))]
+    taxa <- c(tree_taxa, names(core$list_signif$pos.sig),
+               names(core$list_signif$neg.sig), core$list_signif$results.matrix$taxon,
+               core$enr_tbls$Taxon)
+    sort(unique(as.character(taxa[!is.na(taxa) & nzchar(taxa)])))
+}
+
+#' Print the standalone report's taxon selector and embedded assets.
+#' @noRd
+report.taxon.selector <- function(taxa, taxon_level="family") {
+    plural <- unname(c(family="families", genus="genera", order="orders",
+                        class="classes", phylum="phyla")[taxon_level])
+    if (length(plural) != 1 || is.na(plural)) plural <- "taxa"
+    cat('<section id="pz-taxon-filter" aria-label="Filter report by taxon">\n',
+        '<h2>Browse ', report.html.escape(plural), '</h2>\n',
+        '<p>Click a name to focus this report. Select more names to compare taxa, ',
+        'or choose All taxa to reset. Plots and table rows follow your selection.</p>\n',
+        '<label for="pz-taxon-search">Find an available taxon</label>\n',
+        '<input id="pz-taxon-search" type="search" class="form-control" ',
+        'placeholder="Search taxon names" aria-controls="pz-taxon-choices">\n',
+        '<button id="pz-taxon-all" type="button" class="btn btn-primary" ',
+        'aria-pressed="true">All taxa</button>\n',
+        '<div id="pz-taxon-choices" role="group" aria-label="Available taxa">\n', sep="")
+    for (taxon in taxa) {
+        label <- report.html.escape(taxon)
+        cat('<button type="button" class="btn btn-default pz-taxon-choice" ',
+            'data-pz-choice="', label, '" aria-pressed="false">', label,
+            '</button>\n', sep="")
+    }
+    cat('</div>\n<p id="pz-taxon-search-empty" hidden>No taxon names match your search.</p>\n',
+        '<p id="pz-taxon-status" role="status" aria-live="polite"></p>\n',
+        '<p class="pz-taxon-note">Full output files contain all analyzed taxa.</p>\n',
+        '</section>\n<style>\n',
+        paste(readLines(system.file("rmd", "report-taxa.css", package="phylogenize")),
+              collapse="\n"), '\n</style>\n<script>\n',
+        paste(readLines(system.file("rmd", "report-taxa.js", package="phylogenize")),
+              collapse="\n"), '\n</script>\n', sep="")
+}
+
+#' Print named plots in individually tagged taxon panels, retaining widgets.
+#' @noRd
+report.taxon.plots <- function(plots, label, grid=FALSE, captions=names(plots)) {
+    keep <- !vapply(plots, is.null, logical(1))
+    plots <- plots[keep]
+    captions <- captions[keep]
+    cat('<div class="pz-tax-group', if (grid) ' pz-tax-grid' else '', '">\n\n',
+        '<p class="pz-tax-empty" hidden>No plots are available for the selected ',
+        'taxa in this section.</p>\n\n', sep="")
+    if (length(plots) > 0) {
+        chunks <- lapply(seq_along(plots), function(i) {
+            paste0('<div class="pz-tax-card" data-pz-taxon="',
+                report.html.escape(names(plots)[i]), '">\n\n',
+                '<p class="pz-tax-caption"><strong>', report.html.escape(captions[i]),
+                '</strong></p>\n\n',
+                '```{r ', label, '-', i, ', echo=FALSE, warning=FALSE, message=FALSE}\n',
+                'plots[[', i, ']]\n```\n\n</div>\n\n')
+        })
+        cat(knitr::knit_child(text=unlist(chunks), envir=environment(), quiet=TRUE))
+    }
+    cat('\n</div>\n')
+}
+
+#' Mark a DataTable for the global selector without replacing its own filters.
+#' @noRd
+report.taxon.table <- function(widget, column) {
+    htmlwidgets::onRender(widget, "function(el, x, data) {
+        el.classList.add('pz-tax-table');
+        el.setAttribute('data-pz-tax-column', Number(data.column));
+        document.dispatchEvent(new Event('pz:tax-table-ready'));
+    }", data=list(column=as.integer(column - 1)))
 }
 
 #' Print an interactive gene plot with image downloads.

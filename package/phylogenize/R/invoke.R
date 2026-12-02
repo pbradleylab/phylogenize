@@ -170,6 +170,9 @@ phylogenize_core <- function(
 #' @details This function renders from options stored in \code{core$options}
 #'   plus any overrides supplied through \code{...}; it does not mutate
 #'   \code{pz.options()} during rendering.
+#'   The main HTML includes a taxon selector that filters plots and summary
+#'   tables locally in the browser. Readers can select multiple taxa or restore
+#'   all taxa without rerunning the analysis. Full output files retain all taxa.
 #'
 #' @param core Output from `phylogenize_core()` (a named list; see
 #'   `?phylogenize_core`).
