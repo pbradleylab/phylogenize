@@ -686,9 +686,10 @@ output.enr.table <- function(enr.table) {
 #' @param taxonomy A dataframe with the taxonomic information.
 #' @param reduced.phy A reduced phylogenetic tree (phylo)
 #' @param ctree a graphed phylogenetic tree object
+#' @param phenotype Original named tip phenotypes for labels, before color clipping.
 #' @return a graphed phylogenetic tree object with edited labels and color
 #'   column
-change_tree_plot_internals <- function(taxonomy, reduced.phy, ctree) {
+change_tree_plot_internals <- function(taxonomy, reduced.phy, ctree, phenotype=NULL) {
     # Map the colors to the tree object directly to use ggplotly later for
     # interactive trees
     tax_filt <- taxonomy[taxonomy$cluster %in% ctree$data$label,
@@ -704,12 +705,17 @@ change_tree_plot_internals <- function(taxonomy, reduced.phy, ctree) {
         dplyr::left_join(tax_filt, by = "cluster") %>%
         dplyr::left_join(tax_colors, by = "cluster")
     ctree_data$color <- ifelse(is.na(ctree_data$color), 0, ctree_data$color)
+    ctree_data$phenotype <- if (is.null(phenotype)) {
+        ctree_data$color
+    } else {
+        unname(phenotype[ctree_data$cluster])
+    }
     ctree_data$label <- ifelse(is.na(ctree_data$species),
                                ctree_data$label,
                                ctree_data$species)
     ctree$data <- ctree_data
     
-    ctree$data$rounded <- signif(ctree$data$color, digits = 2)
+    ctree$data$rounded <- signif(ctree$data$phenotype, digits = 6)
     ctree$data$label <- ifelse(
         is.na(ctree$data$label),
         ctree$data$label,
@@ -836,7 +842,8 @@ gg.cont.tree <- function(phy,
         }
         
         # Make the plots so that they can be graphed interactively or non-interactively later on
-        ctree <- change_tree_plot_internals(taxonomy, reduced.phy, ctree)
+        ctree <- change_tree_plot_internals(taxonomy, reduced.phy, ctree,
+                                            phenotype=ctrait)
         
         if (plot) {ctree}
         
