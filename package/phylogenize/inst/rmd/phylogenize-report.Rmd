@@ -334,7 +334,7 @@ if (is.null(signif_genes)) {
 ## Gene-level phylogenetic diversity
 
 Relative PD summarizes the phylogenetic spread of each significant gene;
-carrier counts and plot selections are shown in the table.
+carrier counts and plot selections are saved in the CSV output.
 
 ```{r gene_pd_table, echo=FALSE, warning=FALSE, message=FALSE, cache=FALSE}
 gene_pd <- NULL
@@ -366,7 +366,6 @@ if (!is.null(gene_pd)) {
         dplyr::ungroup()
     write.csv(gene_pd, file=file.path(opts('out_dir'), "gene-pd.csv"),
               row.names=FALSE)
-    phylogenize::getClinDT(gene_pd)
 } else {
     cat("No significant genes with species phenotypes are available for gene-level PD.")
 }
