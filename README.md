@@ -297,6 +297,38 @@ apply to these focused reports. Keep each report's `<report-name>-plots` folder
 beside its HTML file when sharing; reports with different file names can use the
 same output directory.
 
+#### Example report figures
+
+The previews below show the global report and the separate gene-profile report.
+They use simulated species, fictional families, and synthetic genes to illustrate
+the output; they do not represent biological findings.
+
+**Interactive examples:** [download the gallery ZIP](docs/report-examples.zip),
+extract it, and open `report-examples.html` in your browser. Hover, zoom, and table
+filtering work without R or an internet connection. You can also open
+[the HTML gallery](docs/report-examples.html) from a local checkout. GitHub's
+README view shows static previews; on GitHub, download the HTML with **Download
+raw file** to use its interactive controls. See the
+[gallery notes](docs/README.md) for details and instructions to regenerate it.
+
+**Phenotype tree — global report.** Tips are colored by the modeled phenotype.
+The interactive version supports hover labels and zoom.
+
+![Example phenotype tree with simulated species colored from low to high prevalence](docs/figures/phenotype-tree.png)
+
+**Gene association heatmap — global report.** Gene-presence patterns are aligned
+with the phenotype tree. Colored tiles show presence and white tiles show
+absence. This figure is static in the report.
+
+![Example gene association heatmap aligned with a simulated family tree](docs/figures/gene-heatmap.png)
+
+**Double-ring gene profile — focused report.** The inner ring shows phenotype;
+the outer ring shows gene presence in black and absence in white. The interactive
+gallery includes both positive and negative associations and a filterable table
+of matching genes.
+
+![Example double-ring profile showing prevalence and gene presence across simulated species](docs/figures/gene-profile.png)
+
 #### Common options
 
 | Option | Typical value | Description |
