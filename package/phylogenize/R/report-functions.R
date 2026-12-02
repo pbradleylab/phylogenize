@@ -219,7 +219,7 @@ plot.pheno.distributions <- function(phenotype,
         dplyr::mutate(plots = purrr::map2(data, taxon, ~ {
             p <- ggplot2::ggplot(.x, ggplot2::aes(pheno, fill=.y)) +
                 ggplot2::geom_density() +  
-                ggplot2::xlab(opts('which_phenotype')) +
+                ggplot2::xlab(stringr::str_replace(opts('which_phenotype'), "^.", toupper)) +
                 ggplot2::ggtitle(.y) +
                 ggplot2::theme_minimal() + 
                 ggplot2::scale_fill_manual(values = setNames(color_palette,
@@ -465,7 +465,8 @@ single.cluster.plot <- function(gene.presence,
         ggplot2::scale_fill_gradient(low = opts('gene_color_absent'),
                                      high = opts('gene_color_present'),
                                      na.value = opts('gene_color_absent')) +
-        ggplot2::labs(color=opts("which_phenotype"), fill="gene presence") +
+        ggplot2::labs(color=stringr::str_replace(opts("which_phenotype"), "^.", toupper),
+                       fill="gene presence") +
         ggplot2::scale_shape(guide="none")
     tmp
 }
@@ -579,7 +580,8 @@ double_ring <- function(tree, phenotype, gene, scale, name="", desc="", taxonomy
             high=scale$colors['high.col'], limits=limits, oob=scales::squish)
     } else {
         pheno_scale <- ggplot2::scale_fill_gradient2(
-            name=opts('which_phenotype'), low=scale$colors['low.col'],
+            name=stringr::str_replace(opts('which_phenotype'), "^.", toupper),
+            low=scale$colors['low.col'],
             mid=scale$colors['mid.col'], high=scale$colors['high.col'],
             midpoint=scale$zero, limits=limits, oob=scales::squish,
             breaks=c(limits[1], scale$zero, limits[2]))
@@ -825,14 +827,14 @@ gg.cont.tree <- function(phy,
                                                       limits = cLimits,
                                                       breaks = seq(cLimits[1], cLimits[2], length.out=3),
                                                       guide = "colorbar",
-                                                      name = cName)
+                                                      name = stringr::str_replace(cName, "^.", toupper))
         } else {
             cColors <- ggplot2::scale_color_gradient(low = colors["low.col"],
                                                      high = colors["high.col"],
                                                      limits = cLimits,
                                                      breaks = seq(cLimits[1], cLimits[2], length.out=3),
                                                      guide = "colorbar",
-                                                     name = cName)
+                                                     name = stringr::str_replace(cName, "^.", toupper))
         }
         
         # plot trees
@@ -961,6 +963,7 @@ add.plotly.tree.branches <- function(interactive_tree,
 #' @param plabel String. Name of the phenotype that was calculated. Used for legend.
 #' @export
 non.interactive.plot <- function(tree.obj, file=NULL, name="taxon", plabel="phenotype") {
+    plabel <- stringr::str_replace(plabel, "^.", toupper)
     
     valid_labels <- subset(tree.obj$tree$data, !is.na(label))
 
@@ -1123,7 +1126,8 @@ int.cluster.plot <- function(gene.presence,
         ggplot2::scale_fill_gradient(low = opts('gene_color_absent'),
                                      high = opts('gene_color_present'),
                                      na.value = opts('gene_color_absent')) +
-        ggplot2::labs(color=opts("which_phenotype"), fill="gene presence") +
+        ggplot2::labs(color=stringr::str_replace(opts("which_phenotype"), "^.", toupper),
+                       fill="gene presence") +
         ggplot2::scale_shape(guide="none")
     plotly::ggplotly(tmp)
 }
