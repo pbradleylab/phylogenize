@@ -110,13 +110,14 @@ get.pheno.plotting.scales.specificity <- function(phenotype,
                                                   ...,
                                                   .opts=NULL) {
     opts <- pz.resolve.options(..., .opts=.opts)
-    phenoLimits <- c(phenoP - 1 * sd(phenotype),
-                     phenoP + 1 * sd(phenotype))
+    # Include every phenotype while keeping the neutral value centered.
+    phenoLimits <- phenoP + c(-1, 1) *
+        max(abs(phenotype - phenoP), na.rm=TRUE)
     phenoLimitsTaxon <- lapply(trees, function(tr) {
         phi <- shared.named.values(phenotype, tr$tip.label) %>%
             na.omit %>%
             unique
-        c(phenoP - (1 * sd(phi)), phenoP + (1 * sd(phi)))
+        phenoP + c(-1, 1) * max(abs(phi - phenoP), na.rm=TRUE)
     })
     phenoColors <- c(low.col=opts('spec_color_low'),
                      mid.col=opts('spec_color_mid'),
@@ -397,7 +398,9 @@ single.cluster.plot <- function(gene.presence,
     if (opts('which_phenotype') == "prevalence") {
         p <- p + ggplot2::scale_color_gradient(
             low=plotted.tree$cols["low.col"],
-            high=plotted.tree$cols["high.col"])
+            high=plotted.tree$cols["high.col"],
+            limits=plotted.tree$lims,
+            breaks=seq(plotted.tree$lims[1], plotted.tree$lims[2], length.out=3))
     } else if (opts('which_phenotype') %in% c("specificity",
                                               "correlation",
                                               "abundance",
@@ -406,7 +409,9 @@ single.cluster.plot <- function(gene.presence,
             low=plotted.tree$cols["low.col"],
             mid=plotted.tree$cols["mid.col"],
             high=plotted.tree$cols["high.col"],
-            midpoint=mean(plotted.tree$lims))
+            midpoint=mean(plotted.tree$lims),
+            limits=plotted.tree$lims,
+            breaks=seq(plotted.tree$lims[1], plotted.tree$lims[2], length.out=3))
     }
     
     if (length(sig.genes) == 0) { return(p) }
@@ -576,7 +581,8 @@ double_ring <- function(tree, phenotype, gene, scale, name="", desc="", taxonomy
         pheno_scale <- ggplot2::scale_fill_gradient2(
             name=opts('which_phenotype'), low=scale$colors['low.col'],
             mid=scale$colors['mid.col'], high=scale$colors['high.col'],
-            midpoint=scale$zero, limits=limits, oob=scales::squish)
+            midpoint=scale$zero, limits=limits, oob=scales::squish,
+            breaks=c(limits[1], scale$zero, limits[2]))
     }
     tips$tooltip <- paste0(report.html.escape(tips$species), "<br>",
                            report.html.escape(tips$label), "<br>Gene: ",
@@ -816,11 +822,15 @@ gg.cont.tree <- function(phy,
                                                       high = colors["high.col"],
                                                       mid = colors["mid.col"],
                                                       midpoint = mean(cLimits),
+                                                      limits = cLimits,
+                                                      breaks = seq(cLimits[1], cLimits[2], length.out=3),
                                                       guide = "colorbar",
                                                       name = cName)
         } else {
             cColors <- ggplot2::scale_color_gradient(low = colors["low.col"],
                                                      high = colors["high.col"],
+                                                     limits = cLimits,
+                                                     breaks = seq(cLimits[1], cLimits[2], length.out=3),
                                                      guide = "colorbar",
                                                      name = cName)
         }
@@ -959,11 +969,15 @@ non.interactive.plot <- function(tree.obj, file=NULL, name="taxon", plabel="phen
                           high = tree.obj$cols["high.col"],
                           mid = tree.obj$cols["mid.col"],
                           midpoint=mean(tree.obj$lims),
+                          limits=tree.obj$lims,
+                          breaks=seq(tree.obj$lims[1], tree.obj$lims[2], length.out=3),
                           guide = "colorbar",
                           name = plabel)
     } else {
         cColors <- ggplot2::scale_color_gradient(low = tree.obj$cols["low.col"],
                              high = tree.obj$cols["high.col"],
+                             limits=tree.obj$lims,
+                             breaks=seq(tree.obj$lims[1], tree.obj$lims[2], length.out=3),
                              guide = "colorbar",
                              name = plabel)
     }
