@@ -1,0 +1,30 @@
+# Send only the package and container build files, excluding local data/results.
+**
+!Dockerfile
+!docker/
+docker/**
+!docker/environment.yml
+!docker/install-r-dependencies.R
+!docker/check-image.R
+!package/
+package/**
+!package/phylogenize/
+package/phylogenize/**
+!package/phylogenize/DESCRIPTION
+!package/phylogenize/NAMESPACE
+!package/phylogenize/LICENSE*
+!package/phylogenize/R/
+!package/phylogenize/R/**
+!package/phylogenize/man/
+!package/phylogenize/man/**
+!package/phylogenize/inst/
+package/phylogenize/inst/**
+!package/phylogenize/inst/rmd/
+!package/phylogenize/inst/rmd/**
+# Preserve the small built-in example, but omit downloaded reference databases.
+!package/phylogenize/inst/extdata/
+package/phylogenize/inst/extdata/**
+!package/phylogenize/inst/extdata/MIDAS_1.2-trees.rds
+**/*.swp
+**/*.swo
+**/*~

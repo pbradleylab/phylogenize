@@ -59,6 +59,42 @@ test_that("ANCOMBC2 environment result columns keep legacy env fallback", {
     expect_equal(observed, "envtest")
 })
 
+test_that("ALDEx3 environment result rows use configured env column", {
+    aldex_results_tbl <- tibble::tibble(
+        parameter=c("(Intercept)", "treatmentcase"),
+        entity=c("taxon1", "taxon1"),
+        estimate=c(0, 1),
+        std.error=c(0.2, 0.3)
+    )
+
+    observed <- phylogenize:::aldex3_env_result_parameter(
+        aldex_results_tbl,
+        env_column="treatment",
+        envir="case"
+    )
+
+    expect_equal(observed, "treatmentcase")
+})
+
+test_that("ALDEx3 summary effects expose estimates for AshR", {
+    aldex_results_tbl <- tibble::tibble(
+        parameter=c("envcase", "envcase", "datasetd2"),
+        entity=c("taxon1", "taxon2", "taxon1"),
+        estimate=c(1.2, -0.4, 0.6),
+        std.error=c(0.3, 0.5, 0.2)
+    )
+
+    observed <- phylogenize:::aldex3_summary_effects(
+        aldex_results_tbl,
+        env_column="env",
+        envir="case"
+    )
+
+    expect_equal(observed$feature, c("taxon1", "taxon2"))
+    expect_equal(observed$coef, c(1.2, -0.4))
+    expect_equal(observed$stderr, c(0.3, 0.5))
+})
+
 test_that("matrix.plm serial loop matches previous row-wise apply behavior", {
     set.seed(42)
     taxa <- paste0("taxon", seq_len(8))

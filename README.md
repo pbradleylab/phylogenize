@@ -1,6 +1,6 @@
 # Phylogenize2 (v2.0.3)
 
-Phylogenize2 allows users to link microbial genes to environments, accounting for phylogeny. More specifically, given community composition data Phylogenize2 links patterns of microbes in a given environment to genes in those microbes' pangenomes, while taking into account an important potential confounder: the phylogenetic relationships between microbes. We allow several different patterns to be calculated, including prevalence, specificity, and differential abundance (using [MaAsLin2](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1009442) or [ANCOM-BC2](https://www.nature.com/articles/s41467-020-17041-7)). By default, we use phylogenetic regression, but we also allow users to apply the alternative method [POMS](https://academic.oup.com/bioinformatics/article/38/22/5055/6731923). The method is described in a forthcoming preprint (Kananen et al., in preparation).
+Phylogenize2 allows users to link microbial genes to environments, accounting for phylogeny. More specifically, given community composition data Phylogenize2 links patterns of microbes in a given environment to genes in those microbes' pangenomes, while taking into account an important potential confounder: the phylogenetic relationships between microbes. We allow several different patterns to be calculated, including prevalence, specificity, and differential abundance (using [MaAsLin2](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1009442), [ANCOM-BC2](https://www.nature.com/articles/s41467-020-17041-7), or [ALDEx3](https://github.com/jsilve24/ALDEx3)). By default, we use phylogenetic regression, but we also allow users to apply the alternative method [POMS](https://academic.oup.com/bioinformatics/article/38/22/5055/6731923). The method is described in a forthcoming preprint (Kananen et al., in preparation).
 
 In addition, we highly recommend using v2.0.1 or later. We no longer support the use of earlier versions, as there are significant improvements since v0.91.
 
@@ -43,6 +43,58 @@ mamba install -c bioconda \
 #### Locally - Rstudio
 
 After creating a `phylogenize` environment with conda using `conda create -n phylogenize` and installing phylogenize `conda install bioconda::phylogenize`, to use Rstudio run `conda install r::rstudio`. Then you can activate it by typing `rstudio` in your terminal. This will launch an Rstudio IDE. There, if you haven't already, you can run followed by `library("phylogenize")`.
+
+### Using Docker
+
+Build the image from the repository root to include the current checkout:
+
+```bash
+docker build --platform linux/amd64 -t phylogenize:latest .
+```
+
+The image includes ALDEx3, MaAsLin2, ANCOM-BC2, POMS, enrichment dependencies,
+Pandoc, plotting fonts, and the VSEARCH/AppSpam tools for 16S input. ALDEx3
+supports the same scale and uncertainty options described below. The
+[container environment](docker/environment.yml) pins compatible R, GGTREE,
+ANCOMBC, and CVXR versions.
+
+Start an R session, or run a script from the current directory:
+
+```bash
+docker run --rm -it phylogenize:latest R
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD:/work" phylogenize:latest Rscript analysis.R
+```
+
+The working directory inside the image is `/work`. Mounting your analysis
+directory there makes its inputs available and keeps outputs on your host.
+
+Reference databases are downloaded separately. Mount a directory containing
+the database files and `databases.csv`, as described under
+[Making Your Own Database](#making-your-own-database):
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD:/work" -v /absolute/path/to/databases:/databases:ro \
+  phylogenize:latest Rscript analysis.R
+```
+
+In `analysis.R`, set `data_dir="/databases"` when calling `phylogenize()`,
+or set `pz.options(data_dir="/databases")` before running your analysis.
+Supply any 16S reference sequence or placement files required by your chosen
+method through the corresponding options.
+
+Each build checks that all R dependencies load, runs an ALDEx3 analysis with
+measured scales, and renders both the global and focused gene reports using
+synthetic data. You can rerun those checks with:
+
+```bash
+docker run --rm phylogenize:latest Rscript /opt/phylogenize/check-image.R
+```
+
+The Docker CI workflow builds and checks the Linux AMD64 image on relevant
+pull requests and pushes. The build context excludes local datasets and
+analysis results.
 
 ### Installing Phylogenize2 package for use on AWS
 
@@ -209,7 +261,59 @@ results <- phylogenize(
 )
 ```
 
-Use `diff_abund_method="Maaslin2"` instead if that method is better suited to your analysis.
+Use `diff_abund_method="Maaslin2"` or `diff_abund_method="ALDEx3"` instead if one of those methods is better suited to your analysis.
+
+#### ALDEx3 and supplied sample scales
+
+Install the optional ALDEx3 dependency in the R environment you use for
+Phylogenize:
+
+```r
+install.packages("ALDEx3")  # version 1.4.0 or later
+```
+
+Use raw integer counts for ALDEx3. Set `aldex3_scale` to `"tss"` (the default),
+`"clr"`, or the name of a numeric metadata column containing measured sample
+abundances, such as microbial loads from qPCR or flow cytometry:
+
+```r
+results <- phylogenize(
+  abundance_file = "data/counts.tsv",
+  metadata_file = "data/metadata.tsv",  # includes a microbial_load column
+  input_format = "tabular",
+  db = "human-gut",
+  taxon_level = "family",
+  which_phenotype = "abundance",
+  diff_abund_method = "ALDEx3",
+  aldex3_scale = "microbial_load",
+  aldex3_gamma = 0.5,
+  aldex3_nsample = 2000,
+  which_envir = "case",
+  sample_column = "sample",
+  env_column = "status",
+  single_dset = TRUE,
+  out_dir = "output/aldex3_abundance"
+)
+```
+
+Supply measured scales as **positive values in their original units**, not
+log-transformed values. They are converted to log2 internally and aligned to
+the samples retained in the analysis. Alternatively, pass a numeric vector
+named by sample ID, for example
+`aldex3_scale = setNames(metadata$microbial_load, metadata$sample)`. Unnamed
+vectors, missing retained-sample scales, and nonpositive values are rejected.
+
+`aldex3_gamma` controls scale uncertainty in log2 SD units. For TSS/CLR it
+applies to scale-model coefficients; for supplied measurements it sets each
+sample's independent measurement uncertainty. Set it to `0` to fix the scale
+assumption or supplied measurements; read-sampling uncertainty remains.
+`aldex3_nsample` controls the Monte Carlo draws (default 2000). These controls
+follow the [ALDEx3 scale models](https://cran.r-project.org/web/packages/ALDEx3/ALDEx3.pdf).
+
+ALDEx3 estimates pass through the same adaptive shrinkage and gene-association
+workflow as the other abundance methods. Phylogenize carries both within-fit
+variance and variation across Monte Carlo draws into the shrinkage step using
+a normal approximation with matching mean and total variance.
 
 #### BIOM input
 
@@ -364,7 +468,10 @@ of matching genes.
 | `prior_type` | `"uninformative"` | Prior source for specificity. Use `"file"` with `prior_file` for a supplied prior table. |
 | `prior_file` | `"priors.tsv"` | Prior file used when `prior_type="file"`. |
 | `categorical` | `TRUE` | For abundance/correlation-style analyses, whether `env_column` should be treated as categorical rather than numeric. |
-| `diff_abund_method` | `"ANCOMBC2"` | Differential abundance method for `which_phenotype="abundance"`. |
+| `diff_abund_method` | `"ANCOMBC2"` | Differential abundance method for `which_phenotype="abundance"`: `"ANCOMBC2"`, `"Maaslin2"`, or `"ALDEx3"`. |
+| `aldex3_scale` | `"tss"` | ALDEx3 scale input: `"tss"`, `"clr"`, a metadata column of positive measured sample abundances, or a positive numeric vector named by sample ID. |
+| `aldex3_gamma` | `0.5` | ALDEx3 scale uncertainty SD in log2 units; use `0` for fixed scales. |
+| `aldex3_nsample` | `2000` | Number of ALDEx3 Monte Carlo draws (at least 2). |
 | `core_method` | `"permutrate-rlm"` | Association method. Options include `"permutrate-rlm"`, `"permutrate-lm"`, `"permulate-rlm"`, `"permulate-lm"`, `"phylolm"`, `"lm"`, and `"POMS"`. |
 | `fdr_method` | `"BH"` | Multiple-testing correction method: `"BH"`, `"BY"`, or `"qvalue"`. |
 | `meas_err` | `TRUE` | Estimate measurement error in phylogenetic linear models when applicable. |

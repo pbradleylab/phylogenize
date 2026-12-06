@@ -3,6 +3,9 @@ default_params <- list(
     dset_column = "dataset",
     env_column = "env",
     diff_abund_method = "ANCOMBC2",
+    aldex3_scale = "tss",
+    aldex3_gamma = 0.5,
+    aldex3_nsample = 2000,
     core_method = "permutrate-rlm",
     verbosity = 1,
     error_to_file = TRUE,
@@ -132,7 +135,10 @@ PZ_OPTIONS <- settings::options_manager(.list=default_params)
 #'   \item{which_phenotype}{String. Which phenotype to calculate ("prevalence", "specificity", "abundance", "provided"). Default: "prevalence"}
 #'   \item{phenotype_file}{String. If phenotype is provided, what is the path to the file? Default: "phenotype.tsv"}
 #'   \item{categorical}{Boolean. For abundance estimates, is the environment in env_column a categorical variable (TRUE) or continuous (FALSE)? Default: TRUE}
-#'   \item{diff_abund_method}{String. Which method to use to calculate differential abundance. Either "ANCOMBC2" or "Maaslin2" (case insensitive). Default: "ANCOMBC2"}
+#'   \item{diff_abund_method}{String. Which method to use to calculate differential abundance. Either "ANCOMBC2", "Maaslin2", or "ALDEx3" (case insensitive). Default: "ANCOMBC2"}
+#'   \item{aldex3_scale}{ALDEx3 scale input: \code{"tss"} (default), \code{"clr"}, a metadata column name containing measured positive sample abundances, or a positive numeric vector named by sample ID. Measured abundances are converted to log2 internally and aligned to retained samples. Used only with \code{diff_abund_method="ALDEx3"}.}
+#'   \item{aldex3_gamma}{Finite nonnegative scalar. Scale uncertainty SD in log2 units. For TSS/CLR, passed as coefficient-scale \code{gamma}; for supplied sample abundances, passed as each sample's independent \code{s.sd}. Zero fixes the scale assumption or supplied measurements. Default: 0.5.}
+#'   \item{aldex3_nsample}{Integer of at least 2. Number of ALDEx3 Monte Carlo draws. Default: 2000.}
 #'   \item{core_method}{String. Which method to use to associate genes with phenotypes. Either "permutrate-rlm", "permutrate-lm", "permulate-lm", "permulate-rlm", "phylolm", "lm", or "POMS" (case insensitive). Default: "permutrate-rlm"}
 #'   \item{fdr_method}{String. Which method to correct FDR for significant results? Either "BH", "BY", or "qvalue". Default: "BH"}
 #' }

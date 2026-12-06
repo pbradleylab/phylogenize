@@ -1277,11 +1277,80 @@ ancombc2_env_result_stem <- function(ancom_results_tbl, env_column, envir) {
     ))
 }
 
-restore.diff.abund.taxon.names <- function(sample_pheno, sample_sd, original_names) {
+aldex3_env_result_parameter <- function(aldex_results_tbl,
+                                        env_column,
+                                        envir,
+                                        categorical=TRUE) {
+    candidates <- if (categorical) {
+        unique(c(
+            paste0(env_column, envir),
+            make.names(paste0(env_column, envir)),
+            envir,
+            make.names(envir)
+        ))
+    } else {
+        unique(c(env_column, make.names(env_column)))
+    }
+    complete <- candidates[candidates %in% aldex_results_tbl$parameter]
+    if (length(complete) > 0) {
+        return(complete[[1]])
+    }
+    pz.error(paste0(
+        "Could not find ALDEx3 result rows for env_column='",
+        env_column,
+        "' and which_envir='",
+        envir,
+        "'. Expected parameter to be one of: ",
+        paste(candidates, collapse=", "),
+        "."
+    ))
+}
+
+aldex3_summary_effects <- function(aldex_results_tbl,
+                                   env_column,
+                                   envir,
+                                   categorical=TRUE) {
+    required_cols <- c("parameter", "entity", "estimate")
+    missing_cols <- setdiff(required_cols, colnames(aldex_results_tbl))
+    if (length(missing_cols) > 0) {
+        pz.error(paste0(
+            "ALDEx3 summary was missing expected column(s): ",
+            paste(missing_cols, collapse=", ")
+        ))
+    }
+    se_col <- intersect(c("std.error", "std.err"), colnames(aldex_results_tbl))
+    if (length(se_col) < 1) {
+        pz.error("ALDEx3 summary was missing a standard-error column.")
+    }
+    effect_parameter <- aldex3_env_result_parameter(
+        aldex_results_tbl,
+        env_column,
+        envir,
+        categorical=categorical
+    )
+    aldex_effects <- aldex_results_tbl %>%
+        dplyr::filter(parameter == effect_parameter) %>%
+        dplyr::transmute(
+            feature=entity,
+            coef=estimate,
+            stderr=.data[[se_col[[1]]]]
+        )
+    if (nrow(aldex_effects) < 1) {
+        pz.error("No ALDEx3 result rows matched the requested environment.")
+    }
+    if (any(is.na(aldex_effects$coef)) ||
+        any(is.na(aldex_effects$stderr))) {
+        pz.error("Error: Missing values found in ALDEx3 estimate or stderr columns.")
+    }
+    aldex_effects
+}
+
+restore.diff.abund.taxon.names <- function(sample_pheno, sample_sd, original_names,
+                                            rename_numeric=TRUE) {
   original_names <- as.character(original_names)
-  numeric_original <- original_names[
+  numeric_original <- if (rename_numeric) original_names[
       which(!is.na(suppressWarnings(as.numeric(original_names))))
-  ]
+  ] else character()
   identity_original <- setdiff(original_names, numeric_original)
   name_map <- dplyr::bind_rows(
     tibble::tibble(
@@ -1313,9 +1382,9 @@ restore.diff.abund.taxon.names <- function(sample_pheno, sample_sd, original_nam
 
 ### calculate differential abundance
 
-#' Main function to calculate differential abundances using either ANCOMBC2
-#' or MaAsLin2, then smooth the results with adaptive shrinkage. Note that the
-#' packages for ANCOMBC2 or MaAsLin2 must already be installed.
+#' Main function to calculate differential abundances using either ANCOMBC2,
+#' MaAsLin2, or ALDEx3, then smooth the results with adaptive shrinkage. Note
+#' that the packages for the selected method must already be installed.
 #'
 #' Some particularly relevant options are:
 #' \describe{
@@ -1324,12 +1393,32 @@ restore.diff.abund.taxon.names <- function(sample_pheno, sample_sd, original_nam
 #'   \item{dset_column}{String. Name of column in metadata file containing the
 #'   dataset annotations. Will be incorporated as a "nuisance" variable.}
 #'   \item{which_envir}{String. Which environment are we contrasting?}
-#'   \item{diff_abund_method}{String. Either "ANCOMBC2" or "Maaslin2" (case 
-#'   insensitive).}
+#'   \item{diff_abund_method}{String. Either "ANCOMBC2", "Maaslin2", or
+#'   "ALDEx3" (case insensitive).}
+#'   \item{aldex3_scale}{For ALDEx3: "tss", "clr", a metadata column name,
+#'   or positive measured abundances named by sample ID.}
+#'   \item{aldex3_gamma}{Scale uncertainty SD in log2 units. Default 0.5;
+#'   zero fixes the scale model or supplied measurements.}
+#'   \item{aldex3_nsample}{Number of ALDEx3 Monte Carlo draws. Default 2000.}
 #' }
 #'
+#' @details ALDEx3 requires raw, nonnegative integer counts and ALDEx3 >= 1.4.0.
+#'   Supplied measured scales are matched to retained sample IDs and converted
+#'   to log2 internally. Gamma applies to model coefficients for TSS/CLR, or to
+#'   independent per-sample measurement uncertainty when supplying sample scales.
+#'   The requested categorical environment is contrasted against the first
+#'   remaining factor level; the dataset column is included as a nuisance term
+#'   when it contains multiple levels. Numeric environments are also supported.
+#'   Before adaptive shrinkage, each feature's Monte Carlo estimates are
+#'   approximated by a normal distribution with the same mean and total variance:
+#'   mean(within-fit SE squared) plus the variance of draw-specific estimates.
+#'   This propagates sampling and scale variation into the phenotype uncertainty.
+#'
 #' @param abd.meta A list giving an abundance matrix and metadata.
-#' @return A vector giving shrunken estimates of differential abundance.
+#' @param ... Option overrides; see \code{pz.options()}.
+#' @param .opts Internal resolved options object.
+#' @return A list containing named shrunken estimates (\code{pheno}), posterior
+#'   standard deviations (\code{sd}), and a table with taxon IDs (\code{tbl}).
 #' @export
 ashr.diff.abund <- function(abd.meta,
                             ...,
@@ -1346,25 +1435,29 @@ ashr.diff.abund <- function(abd.meta,
   D <- opts('dset_column')
   S <- opts('sample_column')
   M <- tolower(opts('diff_abund_method'))
-  if (!(M %in% c('ancombc2', 'maaslin2'))) {
+  if (!(M %in% c('ancombc2', 'maaslin2', 'aldex3'))) {
     pz.error(paste0("method ", M, " not recognized (see help)"))
   }
   if (categorical) {
+    if (M == "aldex3") abd.meta$metadata[[E]] <- as.factor(abd.meta$metadata[[E]])
     env_levels <- levels(abd.meta$metadata[[E]])
     if (!(envir %in% env_levels)) {
       pz.error(paste0("environment ", envir, " not found in metadata"))
     }
   } else {
-    abd.meta$metadata[[E]] <- as.numeric(abd.meta$metadata[[E]])
+    abd.meta$metadata[[E]] <- if (M == "aldex3") {
+        suppressWarnings(as.numeric(as.character(abd.meta$metadata[[E]])))
+    } else as.numeric(abd.meta$metadata[[E]])
     if (all(is.na(abd.meta$metadata[[E]]))) {
       pz.error(paste0(
           "Environment failed conversion to numeric; is this supposed to be ",
           "a categorical variable?"))
     }
   }
-  # Both tools expect rownames to be sample IDs
+  # Differential abundance methods expect rownames to be sample IDs.
   named_metadata <- data.frame(
-    abd.meta$metadata[, setdiff(colnames(abd.meta$metadata), S)]
+    abd.meta$metadata[, setdiff(colnames(abd.meta$metadata), S), drop=FALSE],
+    check.names=(M != "aldex3")
   )
   rownames(named_metadata) <- abd.meta$metadata[[S]]
   
@@ -1455,6 +1548,16 @@ ashr.diff.abund <- function(abd.meta,
                                            stderr,
                                            name=feature))
       sample_ashr <- tibble::as_tibble(maaslin_ash$result, rownames = "species")
+  } else if (M == "aldex3") {
+
+      aldex_results_tbl <- fit_aldex3_abundance(abd.meta$mtx, named_metadata, .opts=opts)
+      aldex_ash <- ash_wrapper(dplyr::pull(aldex_results_tbl,
+                                           coef,
+                                           name=feature),
+                               dplyr::pull(aldex_results_tbl,
+                                           stderr,
+                                           name=feature))
+      sample_ashr <- tibble::as_tibble(aldex_ash$result, rownames = "species")
   } else {
       pz.error(
           paste0(
@@ -1472,7 +1575,8 @@ ashr.diff.abund <- function(abd.meta,
   sample_pheno_tbl <- restore.diff.abund.taxon.names(
       sample_pheno,
       sample_sd,
-      rownames(abd.meta$mtx)
+      rownames(abd.meta$mtx),
+      rename_numeric=(M != "aldex3")
   )
   
   sample_pheno <- sample_pheno_tbl %>%
