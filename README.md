@@ -136,7 +136,18 @@ We have several premade databases that you can select from depending on what is 
 ### GlobDB v226 Special Note
 [GlobDB](https://globdb.org/) is a dereplicated database from multiple sources that are processed by Speth et al, 2025 (1). The project includes 14 genome consolidated resources: GTDB, mOTU, SPIRE, BCRBG, GEM, 13 MGnify Biome Mag catalogs, GOMC, SMAG, TPMC, cFMD, MRGM, HRGM2, sheep and goat gut microbiome compendium, genome catalog of anammox microbiotas, and GFS.
 
-For phylogenize, all databases have been been matched against the UniRef50, FesNov, and UHGP databases, and any remaining protein sequences have been clustered *de novo*. Functional annotations have been obtained using [anvi'o](https://peerj.com/articles/1319/) and [KEGG](https://www.genome.jp/kegg/pathway.html) KOfams as described in Kananen et al., 2025. Protein's are annotated with KOfams bypassing the checks and gene calling steps in the original anvi'o software to allow individual proteins to pass directly to the annotation step. The forked anvi'o version is found [here](https://github.com/Kekananen/anvio/tree/allow_amino_acids).
+For Phylogenize2, all databases have been matched against the UniRef50, FesNov, and UHGP databases, and any remaining protein sequences have been clustered *de novo*. Functional annotations have been obtained using [anvi'o](https://peerj.com/articles/1319/) and [KEGG](https://www.genome.jp/kegg/pathway.html) KOfams as described in Kananen et al., 2026.
+
+For protein annotation, our database-preparation workflow uses the
+[`allow_amino_acids` branch of our anvi'o fork](https://github.com/Kekananen/anvio/tree/allow_amino_acids).
+This branch adds `--allow-amino-acid-contig-db` to `anvi-gen-contigs-database`
+to accept amino-acid FASTA input by bypassing the nucleotide-alphabet check
+and suppressing codon-position warnings. We supply external gene calls with
+an `aa_sequence` column through `--external-gene-calls`, avoiding gene
+prediction and translation, then annotate the resulting database with the
+existing `anvi-run-kegg-kofams` program. The
+[fork README](https://github.com/Kekananen/anvio/blob/allow_amino_acids/README.md#changes-for-phylogenize2-protein-annotation)
+describes the code changes and required inputs.
 
 Databases can be downloaded manually and decompressed from our Zenodo pages in the table above. All the database files must be placed into a directory called `package/inst/extdata/`. Older database versions can also be located on the Zenodo in the phylogenize community. 
 
