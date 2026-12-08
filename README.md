@@ -35,7 +35,7 @@ Additionally, you should install these packages to ensure a smooth workflow for 
 mamba install -c bioconda \
   bioconductor-mia \
   bioconductor-phyloseq \
-  bioconductor-microbiom
+  bioconductor-microbiome
 ```
 
 4.  Open R and then run `library("phylogenize")`. You should be all set to run phylogenize!
