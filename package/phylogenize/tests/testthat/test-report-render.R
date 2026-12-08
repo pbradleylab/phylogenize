@@ -1,4 +1,4 @@
-test_that("render_core_report renders a minimal partial-result report", {
+test_that("reports handle missing, empty, and populated enrichment results", {
     skip_if(system.file("rmd", "phylogenize-report.Rmd", package="phylogenize") == "",
             "report template is not available through system.file")
 
@@ -49,6 +49,61 @@ test_that("render_core_report renders a minimal partial-result report", {
     )
 
     expect_true(file.exists(output))
+    html <- paste(readLines(output, warn=FALSE), collapse="\n")
+    expect_match(html, "No KEGG enrichment results are available")
+    expect_match(html, "Other completed results are still available")
+    expect_true(file.exists(file.path(out_dir, "phenotype.tab")))
+
+    core$list_signif <- list(
+        pos.sig=list(TaxonA=character()),
+        neg.sig=list(TaxonA=character()),
+        pos.sig.descs=tibble::tibble(taxon=character(), gene=character()),
+        neg.sig.descs=tibble::tibble(taxon=character(), gene=character()),
+        pos.sig.thresh=list(TaxonA=character()),
+        phy.with.sigs=character(),
+        results.matrix=tibble::tibble(
+            taxon="TaxonA", gene="gene1", effect.size=0.01,
+            p.value=0.9, q.value=0.9
+        )
+    )
+    core$enr_tbls <- tibble::tibble()
+
+    output <- render_core_report(
+        core,
+        output_file="no-enrichment-report.html",
+        out_dir=out_dir,
+        skip_graphs=TRUE,
+        error_to_file=FALSE,
+        taxon_level="family"
+    )
+
+    expect_true(file.exists(output))
+    html <- paste(readLines(output, warn=FALSE), collapse="\n")
+    expect_match(html, "No KEGG enrichment results are available")
+    expect_match(html, "Other completed results are still available")
+    results <- read.csv(file.path(out_dir, "all-results.csv"))
+    expect_equal(results$gene, "gene1")
+    expect_equal(results$q.value, 0.9)
+
+    core$enr_tbls <- tibble::tibble(
+        Gene_significance="strong",
+        Taxon="TaxonA",
+        ID="ko00001",
+        Description="Fixture enriched pathway",
+        q_value=0.01,
+        Enrichment_odds_ratio=2
+    )
+    output <- render_core_report(
+        core,
+        output_file="enrichment-report.html",
+        out_dir=out_dir,
+        skip_graphs=TRUE,
+        error_to_file=FALSE,
+        taxon_level="family"
+    )
+    html <- paste(readLines(output, warn=FALSE), collapse="\n")
+    expect_match(html, "Fixture enriched pathway")
+    expect_false(grepl("No KEGG enrichment results are available", html, fixed=TRUE))
 })
 
 test_that("render_core_report rejects missing report templates", {
