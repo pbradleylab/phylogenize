@@ -2,24 +2,26 @@
 % Please edit documentation in R/invoke.R
 \name{augment_with_enrichments}
 \alias{augment_with_enrichments}
-\title{Add enrichments to a core phylogenize object}
+\title{Add enrichments after the fact to a phylogenize core object.}
 \usage{
 augment_with_enrichments(core, ..., .opts = NULL)
 }
 \arguments{
-\item{core}{The named list obtained from running \code{phylogenize_core()}.}
+\item{core}{The named list obtained from running `phylogenize_core()`.}
 
 \item{...}{Option overrides.}
 
 \item{.opts}{Internal resolved options object.}
 }
 \value{
-The input core object with an \code{enr_tbls} element added.
+The core object with enrichment results in \code{enr_tbls}.
 }
 \description{
-Add enrichment tables after the fact to a phylogenize core object.
+Add enrichments after the fact to a phylogenize core object.
 }
 \details{
-This helper resolves options from \code{core$options}, \code{pz.options()}
-defaults, and any overrides supplied through \code{...}.
+Options stored in \code{core$options} are used with local overrides
+  from \code{...}. If the object has no saved options, session defaults are
+  used. Association tests are reused, and enrichment tables are exported to
+  the resolved \code{out_dir}.
 }

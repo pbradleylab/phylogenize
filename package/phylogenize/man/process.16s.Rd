@@ -2,29 +2,41 @@
 % Please edit documentation in R/load-process.R
 \name{process.16s}
 \alias{process.16s}
-\title{Map denoised 16S sequence variants to MIDAS IDs using vsearch.}
+\title{Map 16S sequence variants to reference species}
 \usage{
 process.16s(abd.meta, ..., .opts = NULL)
 }
 \arguments{
-\item{.opts}{Internal resolved options object.}
+\item{abd.meta}{A list containing \code{mtx}, an ASV-by-sample matrix whose
+row names are the actual DNA sequences, and \code{metadata}, the sample
+annotations. ASV labels alone are not sufficient for mapping.}
 
-\item{mtx}{A presence/absence or abundance matrix, with row names equal to
-amplicon sequence variant DNA sequences.}
+\item{...}{Option overrides; see \code{\link{pz.options}}.}
+
+\item{.opts}{Internal resolved options object.}
 }
 \value{
-none
+A list of abundance and metadata values. The matrix has database
+  species IDs as rows, preserves summed counts, and excludes samples with
+  no mapped counts. An assignment audit is written to disk.
 }
 \description{
-\code{process.16s} is a wrapper for other functions that: output sequence
-variants to a file; map them using vsearch against a reference database of
-16S sequences; then return a list of abundance and metadata values where the
-rows of the abundance matrix are now MIDAS IDs.
+Map ASV DNA sequences with VSEARCH, App-SpaM, or an existing jplace file,
+then sum abundances for ASVs assigned to the same database species.
 }
 \details{
 Some particularly relevant options are:
 \describe{
-  \item{vsearch_infile}{String. File name of the sequences written to disk
-    and then read into vsearch.}
+  \item{which_16s_method}{Required mapping method: "vsearch", "appspam", or
+    "jplace". There is no default mapping method.}
+  \item{named_asv_file}{FASTA path for ASVs named Row1, Row2, and so on.
+    Empty resolves to phylogenize-16s-asvs.fna inside out_dir.}
+  \item{audit_16s_file}{Assignment audit path. Empty resolves to
+    phylogenize-16s-assignments.tsv inside out_dir.}
+  \item{min_frac_16s}{Fraction of assignments that must agree on one species
+    to retain an ASV. Default: 0.8.}
 }
+}
+\seealso{
+\code{\link{run.vsearch}}, \code{\link{run.appspam}}
 }

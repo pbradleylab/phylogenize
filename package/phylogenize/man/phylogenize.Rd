@@ -7,24 +7,39 @@
 phylogenize(do_cache = TRUE, reset_after = TRUE, do_enr = TRUE, ...)
 }
 \arguments{
-\item{do_cache}{Turn on or off R Markdown caching.}
+\item{do_cache}{Turn on or off Rmarkdown's caching (default: TRUE).}
 
 \item{reset_after}{Deprecated compatibility argument; options are resolved
 locally.}
 
-\item{do_enr}{Generate enrichment tables?}
+\item{do_enr}{Generate enrichment tables? (default: TRUE)}
 
-\item{...}{Option overrides; see \code{?pz.options}.}
+\item{...}{Other parameters to override defaults (see ?pz.options for a full
+list).}
 }
 \value{
-The core phylogenize result object.
+A core result list containing \code{list_pheno}, \code{list_signif},
+  optional \code{enr_tbls}, and the resolved \code{options} for this run.
 }
 \description{
-Run \emph{phylogenize} start to finish, then render an interactive report on
-the results.
+Read community data, estimate species phenotypes, test gene associations,
+and render an interactive HTML report. This is a convenient starting point
+for a complete analysis.
 }
 \details{
-This function resolves options from \code{pz.options()} defaults plus any
-overrides supplied through \code{...}, then passes that resolved option object
-through the pipeline.
+Pass options directly through \code{...} for this run, or set
+  session defaults with \code{pz.options()}. Direct overrides do not change
+  those defaults. Choose \code{which_phenotype="abundance"} and
+  \code{diff_abund_method="ALDEx3"} to use ALDEx3; see
+  \code{\link{ashr.diff.abund}} for its count and scale requirements.
+
+  The output directory is created if needed. Results are saved to
+  \code{rds_output_file} inside \code{out_dir} unless that option is empty.
+  The report uses the basename of \code{output_file} inside \code{out_dir}.
+  The defaults are \code{"core_output.rds"}, \code{"results.html"}, and
+  the current directory. Reference files must be available in \code{data_dir}.
+}
+\seealso{
+\code{\link{phylogenize_core}}, \code{\link{render_core_report}},
+  \code{\link{render_gene_report}}, \code{\link{pz.options}}
 }

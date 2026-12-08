@@ -58,7 +58,7 @@ default_params <- list(
     fdr_method = "BH",
     quantile_normalize = FALSE,
     only_specific_taxa = NULL,
-    # 16S stuff (not officially supported yet)
+    # 16S mapping options
     aln_path_16s="",
     tree_path_16s="",
     jplace_file="",
@@ -79,53 +79,59 @@ PZ_OPTIONS <- settings::options_manager(.list=default_params)
 
 #' Set and get options for phylogenize.
 #'
-#' Function to set and get default options for the \emph{phylogenize} package.
+#' View and change session defaults for the \emph{phylogenize} package.
 #'
 #' These package-level defaults are used when a phylogenize call does not
 #' provide an explicit override. Core workflows resolve the defaults and any
 #' overrides once, then pass that resolved option object through the call chain.
+#' Direct overrides are local to that call; they do not change session defaults.
 #' Descriptions of these options follow.
 #'
 #' @section File input/output and paths:
 #' \describe{
-#'   \item{abundance_file}{String. Name of abundance tabular file. Default: "test-abundance.tab"}
-#'   \item{biom_file}{String. Name of BIOM abundance-and-metadata file. Default: "test.biom"}
-#'   \item{data_dir}{String. Path to directory containing the data files required to perform a \emph{phylogenize} analysis. Default: empty string, but on package load, this default is set to the result of \code{system.file("extdata", package="phylogenize")}.}
+#'   \item{out_dir}{String. Directory for results, logs, and generated mapping files. Created by the main workflows if needed. Default: "./".}
+#'   \item{working_dir}{String. Working directory option; main analysis and report calls resolve it to the current R working directory. Default: ".".}
+#'   \item{abundance_file}{String. Path to a taxon-by-sample table with a header and taxon IDs in its first column. Default: "" (supply your file).}
+#'   \item{biom_file}{String. Path to a BIOM abundance file. Default: "" (supply your file for BIOM input).}
+#'   \item{data_dir}{String. Directory containing databases.csv and its referenced database files. Default: ""; set to the installed extdata directory on package load when that directory contains databases.csv. Supply your own path for separately downloaded references.}
 #'   \item{error_to_file}{Boolean. Should pz.error, pz.warning, and pz.message output to an error message file? Default: TRUE}
 #'   \item{error_file}{String. What should the filename of the error message file be? Default: "errmsg.txt"}
 #'   \item{verbosity}{Number. What level of pz.message (out of 3) should be reported? Default: 1}
 #'   \item{input_format}{String. Whether to look for tabular or BIOM-formatted data ("tabular" or "biom"). Default: "tabular"}
-#'   \item{metadata_file}{String. Name of metadata tabular file. Default: "test-metadata.tab"}
+#'   \item{metadata_file}{String. Path to a sample metadata table. Default: "" (supply your file for tabular or separate BIOM metadata).}
 #'   \item{rds_output_file}{String. Name of output RDS file containing the full results of applying `phylogenize_core()`. Set to empty string to disable. Default: "core_output.rds"}
-#'   \item{output_file}{String. Name of output file: "results.html"}
+#'   \item{output_file}{String. HTML report filename for phylogenize(). Default: "results.html". render_core_report() has its own default, "phylogenize-report.html".}
 #'   \item{prior_file}{String. File name of optional pre-computed prior. Default: ""}
 #'   \item{separate_metadata}{Boolean. For BIOM data, is there a separate tabular metadata table? Default: FALSE}
-#'   \item{which_16s_method}{String. Required when \code{type_16S=TRUE}. Can be "vsearch" (best-hit alignment), "appspam" (perform phylogenetic placement), or "jplace" (bring-your-own .jplace file). Default: ""}
-#'   \item{vsearch_16sfile}{String. Path to the 16S FASTA database that maps back to MIDAS species. Default: "16s_gtdb.frn"}
-#'   \item{vsearch_dir}{String. Path where the binary of the aligner is found. Default: "/usr/local/bin/"}
-#'   \item{named_asv_file}{String. Path where sequences will be written to disk and then read into the aligner/AppSpam. Default: \code{file.path(out_dir, "phylogenize-16s-asvs.fna")}}
-#'   \item{vsearch_outfile}{String. File name where the aligner writes output which is then read back into \emph{phylogenize}. Default: \code{file.path(out_dir, "phylogenize-16s-vsearch.tsv")}}
-#'   \item{audit_16s_file}{String. File name where the 16S ASV-to-species assignment audit table is written. Default: \code{file.path(out_dir, "phylogenize-16s-assignments.tsv")}}
-#'   \item{jplace_file}{String. Path to write .jplace file (if which_16s_method is "appspam") or to read user-provided .jplace file (if which_16s_method is "jplace".) Default for appspam: \code{file.path(out_dir, "phylogenize-16s.jplace")}}
+#'   \item{which_16s_method}{String. Choose "vsearch", "appspam", or "jplace" explicitly when type_16S=TRUE. Default: "" (no mapping method selected).}
+#'   \item{vsearch_16sfile}{String. Reference 16S FASTA whose headers have the form >gene;;reference_label;;species_ID. Species IDs must match the selected database. Default: "16s_gtdb.frn".}
+#'   \item{vsearch_dir}{String. Directory containing the vsearch executable. Default: "", which searches PATH.}
+#'   \item{named_asv_file}{String. FASTA path for ASVs renamed Row1, Row2, and so on. Default: "", resolved to phylogenize-16s-asvs.fna inside out_dir.}
+#'   \item{vsearch_outfile}{String. VSEARCH assignment output path. Default: "", resolved to phylogenize-16s-vsearch.tsv inside out_dir.}
+#'   \item{audit_16s_file}{String. ASV-to-species assignment audit path. Default: "", resolved to phylogenize-16s-assignments.tsv inside out_dir.}
+#'   \item{jplace_file}{String. Output placement path for appspam, or existing placement input for jplace. Default: ""; appspam resolves it to phylogenize-16s.jplace inside out_dir, while jplace requires an explicit file.}
+#'   \item{appspam_path}{String. Path to the App-SpaM executable. Default: "/usr/local/bin/appspam"; set this to your installation when needed.}
 #'   \item{aln_path_16s}{String. Path to the multiple alignment of 16S sequences used for phylogenetic placement. Default: ""}
-#'   \item{tree_path_16s}{String. Path to the tree of 16S sequences used for phylogenetic placement. \emph{phylogenize}. Default: ""}
+#'   \item{tree_path_16s}{String. Reference tree for App-SpaM placement. Its tip labels must use gene____genus____species_ID, with species IDs matching the database. Default: "".}
 #'   \item{min_frac_16s}{Numeric. Should be between 0.5 and 1. Only keep ASVs where at least this fraction of assignments are to the same species. Allows some tolerance for mislabeled or phylogenetically-inconsistent 16S sequences in the database. Default: 0.8}
 #' }
 #'
 #' @section Computing phenotypes and results:
 #' \describe{
-#'   \item{assume_below_LOD}{Boolean. If TRUE, MIDAS species that are not present are assumed to have a prevalence of zero; if FALSE, they are dropped from the analysis. Default: FALSE}
+#'   \item{assume_below_LOD}{Boolean. For prevalence, retain unobserved database species as below the detection limit instead of dropping them. This can increase the number of genes tested and the runtime. Default: FALSE.}
 #'   \item{quantile_normalize}{Boolean. If TRUE, all phenotypes will be quantile-normalized to the normal distribution. Default: FALSE}
 #'   \item{db}{String. Which database to use. Default: "human-gut"}
+#'   \item{sample_column}{String. Metadata column containing unique sample IDs that match abundance column names. Default: "sample".}
 #'   \item{dset_column}{String. Name of column in metadata file containing the dataset annotations. Default: "dataset"}
 #'   \item{env_column}{String. Name of column in metadata file containing the environment annotations. Default: "env"}
 #'   \item{taxon_level}{String. Can either be set to 'phylum', 'class', 'order', 'family', or 'genus'. Default: "family"}
-#'   \item{linearize}{Boolean. If TRUE, use a regular linear model instead of a phylogenetic linear model. Mostly useful for testing report generation, since the linear model is much faster but returns many more false positives. Default: FALSE}
 #'   \item{meas_err}{Boolean. Separately estimate measurement error from phenotype variation in the phylogenetic linear model. Default: TRUE}
+#'   \item{gene_min_frac}{Numeric. For fractional gene matrices, values above this threshold count as gene presence. Default: 0.5.}
 #'   \item{min_fx}{Positive double. Effects that are significantly equivalent to this effect size will be excluded from significant positive hits. If zero, the equivalence test will be skipped. Default: 0}
 #'   \item{minimum}{Integer. A particular gene must be observed, and also absent, at least this many times to be reported as a significant positive association with the phenotype. Default: 3}
+#'   \item{only_specific_taxa}{Character vector. Restrict association tests to these modeled taxon names, at the selected taxonomic rank. Default: NULL (all eligible taxa).}
 #'   \item{ncl}{Integer. Number of cores to use for parallel computation. Default: 1}
-#'   \item{pctmin}{Float. A taxon must have at least this percent of observed representatives in order to be processed. Default: 0.025}
+#'   \item{pctmin}{Numeric fraction. Minimum fraction of a reference tree's tips that must be retained to test that taxon. Default: 0.025 (2.5 percent).}
 #'   \item{prior_type}{String. What type of prior to use ("uninformative" or "file"). Default: "uninformative"}
 #'   \item{single_dset}{Boolean. If true, will assume that all samples come from a single dataset called \code{dset1} no matter what, if anything, is in \code{dset_column}. Default: FALSE}
 #'   \item{treemin}{Integer. A taxon must have at least this many representatives in order to be processed. Default: 10}
@@ -133,11 +139,11 @@ PZ_OPTIONS <- settings::options_manager(.list=default_params)
 #'   \item{vsearch_cutoff}{Float. Value between 0.95 and 1.00 giving the percent ID cutoff to use when assigning denoised sequence variants to MIDAS species using vsearch. Default: 0.985}
 #'   \item{which_envir}{String. Environment for which prevalence, specificity, or differential abundance scores will be the phenotype of interest. Must match annotations in metadata. Default: "stool"}
 #'   \item{which_phenotype}{String. Which phenotype to calculate ("prevalence", "specificity", "abundance", "provided"). Default: "prevalence"}
-#'   \item{phenotype_file}{String. If phenotype is provided, what is the path to the file? Default: "phenotype.tsv"}
+#'   \item{phenotype_file}{String. For which_phenotype="provided", a TSV with species IDs in the first column. Two columns supply IDs and phenotype values directly; three or more columns require estimate and stderr for adaptive shrinkage. Default: "phenotype.tsv".}
 #'   \item{categorical}{Boolean. For abundance estimates, is the environment in env_column a categorical variable (TRUE) or continuous (FALSE)? Default: TRUE}
 #'   \item{diff_abund_method}{String. Which method to use to calculate differential abundance. Either "ANCOMBC2", "Maaslin2", or "ALDEx3" (case insensitive). Default: "ANCOMBC2"}
-#'   \item{aldex3_scale}{ALDEx3 scale input: \code{"tss"} (default), \code{"clr"}, a metadata column name containing measured positive sample abundances, or a positive numeric vector named by sample ID. Measured abundances are converted to log2 internally and aligned to retained samples. Used only with \code{diff_abund_method="ALDEx3"}.}
-#'   \item{aldex3_gamma}{Finite nonnegative scalar. Scale uncertainty SD in log2 units. For TSS/CLR, passed as coefficient-scale \code{gamma}; for supplied sample abundances, passed as each sample's independent \code{s.sd}. Zero fixes the scale assumption or supplied measurements. Default: 0.5.}
+#'   \item{aldex3_scale}{ALDEx3 scale input: "tss" (default), "clr", a metadata column containing positive measured sample abundances, or a positive numeric vector named by sample ID. Supply consistent original units; values are aligned to retained samples and converted to log2 internally. Only used with diff_abund_method="ALDEx3".}
+#'   \item{aldex3_gamma}{Finite nonnegative number. Scale uncertainty SD in log2 units. For TSS/CLR this applies to scale-model coefficients; for supplied abundances it describes independent measurement uncertainty for each sample. Zero fixes the scale assumption or measurements; read-sampling uncertainty remains. Default: 0.5.}
 #'   \item{aldex3_nsample}{Integer of at least 2. Number of ALDEx3 Monte Carlo draws. Default: 2000.}
 #'   \item{core_method}{String. Which method to use to associate genes with phenotypes. Either "permutrate-rlm", "permutrate-lm", "permulate-lm", "permulate-rlm", "phylolm", "lm", or "POMS" (case insensitive). Default: "permutrate-rlm"}
 #'   \item{fdr_method}{String. Which method to correct FDR for significant results? Either "BH", "BY", or "qvalue". Default: "BH"}
@@ -154,12 +160,16 @@ PZ_OPTIONS <- settings::options_manager(.list=default_params)
 #'   \item{prev_color_low}{String. When graphing prevalence on a tree, this color is the lowest value. Default: "black"}
 #'   \item{skip_graphs}{Boolean. If TRUE, skip making graphs in the report, which can be time- and memory-consuming. Default: FALSE}
 #'   \item{spec_color_high}{String. When graphing specificity or abundance on a tree, this color is the highest value (most specific). Default: "tomato"}
-#'   \item{spec_color_med}{String. When graphing specificity or abundance on a tree, this color denotes the prior (no association). Default: "gray50"}
+#'   \item{spec_color_mid}{String. Midpoint color for specificity and abundance trees. Default: "gray80".}
 #'   \item{spec_color_low}{String. When graphing specificity or abundance on a tree, this color is the lowest value (most anti-specific). Default: "slateblue"}
 #' }
 #'
 #' @section Memory management:
 #' \describe{
+#'   \item{devel}{Boolean. Load source code in worker processes during development. Default: FALSE.}
+#'   \item{devel_pkgdir}{String. Source package directory used by development workers. Default: "package/phylogenize".}
+#'   \item{relative_out_dir}{String or NULL. Internal report path override. Default: NULL.}
+#'   \item{use_rmd_params}{Boolean. Use options embedded in report R Markdown. Leave FALSE when passing options through the R interface. Default: FALSE.}
 #'   \item{separate_process}{Boolean. When displaying clustered top gene associations alongside a tree colored by phenotype, this flag indicates whether to use a separate subprocess. This allows memory used by clustering to be released back to the operating system immediately. Default: TRUE}
 #' }
 #'
@@ -212,10 +222,13 @@ read.internal.database.index <- function(db_csv) {
     db
 }
 
-#' Set data directory to internal
+#' Use the installed package's reference database directory
 #'
-#' @param fail Boolean. If TRUE, set_data_internal will not attempt to download
-#'     and install data from Figshare if it is missing.
+#' Read the installed databases.csv index and set data_dir to its directory
+#' when no data directory has already been selected. Reference files are
+#' downloaded separately; this helper does not download or install them.
+#'
+#' @param fail Compatibility argument; currently unused.
 #' @param startup Boolean. Is this function being called by .onLoad?
 #' @export
 set_data_internal <- function(fail=FALSE, startup=FALSE) {

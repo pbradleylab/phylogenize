@@ -1,4 +1,16 @@
-# Example report figures
+# Documentation and report examples
+
+Welcome! The [main guide](../README.md) walks through installation, database
+setup, input tables, analyses, and reports. For the ALDEx3 integration, start
+with [ALDEx3 and supplied sample scales](../README.md#aldex3-and-supplied-sample-scales).
+It covers raw counts, measured loads, scale uncertainty, and interpretation.
+
+In R, `?phylogenize` is the entry point for a complete run,
+`?ashr.diff.abund` explains differential abundance, and `?pz.options` lists
+all defaults. The [development checks](../README.md#development-checks) show
+how to run the ALDEx3 integration tests from a source checkout.
+
+## Explore the example reports
 
 [Download the interactive gallery](report-examples.zip), extract the ZIP, and
 open `report-examples.html` in a browser. From a local repository checkout, you

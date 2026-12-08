@@ -16,13 +16,16 @@
 #'     dataset annotations.}
 #'   \item{input_format}{String. Whether to look for tabular or BIOM-formatted
 #'     data ("tabular" or "biom").}
-#'   \item{type}{String. Type of data to use, either "midas" (shotgun) or "16S"
-#'     (amplicon).}
+#'   \item{type_16S}{Boolean. Map ASV DNA sequences to reference species when
+#'     TRUE. Choose which_16s_method explicitly for 16S input. Default: FALSE.}
 #' }
 #'
+#' @param ... Option overrides; see \code{\link{pz.options}}.
+#' @param .opts Internal resolved options object.
 #' @return A list with components \code{mtx} and \code{metadata}, corresponding
-#'     to a sparse binary presence/absence matrix (see \code{Matrix} package)
-#'     and a metadata data frame.
+#'     to a sparse taxon-by-sample matrix and an aligned metadata data frame.
+#'     Abundance and POMS analyses preserve count values. Other workflows
+#'     convert abundances to presence/absence after harmonizing samples.
 #' @export
 read.abd.metadata <- function(..., .opts=NULL) {
     opts <- pz.resolve.options(..., .opts=.opts)
@@ -787,22 +790,32 @@ change.tree.tax.level <- function(tree, taxon, tax, ..., .opts=NULL) {
 }
 
 
-#' Map denoised 16S sequence variants to MIDAS IDs using vsearch.
+#' Map 16S sequence variants to reference species
 #'
-#' \code{process.16s} is a wrapper for other functions that: output sequence
-#' variants to a file; map them using vsearch against a reference database of
-#' 16S sequences; then return a list of abundance and metadata values where the
-#' rows of the abundance matrix are now MIDAS IDs.
+#' Map ASV DNA sequences with VSEARCH, App-SpaM, or an existing jplace file,
+#' then sum abundances for ASVs assigned to the same database species.
 #'
 #' Some particularly relevant options are:
 #' \describe{
-#'   \item{vsearch_infile}{String. File name of the sequences written to disk
-#'     and then read into vsearch.}
+#'   \item{which_16s_method}{Required mapping method: "vsearch", "appspam", or
+#'     "jplace". There is no default mapping method.}
+#'   \item{named_asv_file}{FASTA path for ASVs named Row1, Row2, and so on.
+#'     Empty resolves to phylogenize-16s-asvs.fna inside out_dir.}
+#'   \item{audit_16s_file}{Assignment audit path. Empty resolves to
+#'     phylogenize-16s-assignments.tsv inside out_dir.}
+#'   \item{min_frac_16s}{Fraction of assignments that must agree on one species
+#'     to retain an ASV. Default: 0.8.}
 #' }
 #'
-#' @param mtx A presence/absence or abundance matrix, with row names equal to
-#'   amplicon sequence variant DNA sequences.
-#' @return none
+#' @param abd.meta A list containing \code{mtx}, an ASV-by-sample matrix whose
+#'   row names are the actual DNA sequences, and \code{metadata}, the sample
+#'   annotations. ASV labels alone are not sufficient for mapping.
+#' @param ... Option overrides; see \code{\link{pz.options}}.
+#' @param .opts Internal resolved options object.
+#' @return A list of abundance and metadata values. The matrix has database
+#'   species IDs as rows, preserves summed counts, and excludes samples with
+#'   no mapped counts. An assignment audit is written to disk.
+#' @seealso \code{\link{run.vsearch}}, \code{\link{run.appspam}}
 #' @export
 process.16s <- function(abd.meta, ..., .opts=NULL) {
     opts <- resolve.16s.paths(..., .opts=.opts)

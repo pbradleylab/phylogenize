@@ -14,28 +14,44 @@ phylogenize_core(
 )
 }
 \arguments{
-\item{do_enr}{Run enrichment analysis.}
+\item{do_enr}{Run enrichment analysis. Can skip to save time (default: TRUE)}
 
-\item{do_POMS}{Run the POMS method.}
+\item{do_POMS}{Run the POMS method. Default: FALSE. It is also selected by
+\code{core_method="POMS"}.}
 
-\item{force_return_data}{Return the input data and metadata even when not
-using POMS.}
+\item{force_return_data}{Request processed input data and metadata in the
+result. Data are also retained when needed by the workflow. Default: FALSE.}
 
-\item{p.method}{Function that returns the effect size and p-value per gene.}
+\item{p.method}{Function returning an effect size and p-value per gene for
+classic regression methods. Default: \code{phylolm.fx.pv}. The
+\code{core_method} option selects the association method, including the
+resampling and POMS methods that use their own fitting routines.}
 
-\item{...}{Option overrides; see \code{?pz.options}.}
+\item{...}{Parameters to override defaults.}
 
 \item{.opts}{Internal resolved options object.}
 }
 \value{
-A list containing phenotype results, association results, optional enrichment
-tables, and the resolved options used for the run.
+A list containing \code{list_pheno} (including species phenotypes
+  and the reference database), \code{list_signif} (gene-association results),
+  optional \code{enr_tbls}, and \code{options}. Abundance phenotypes and
+  their posterior SDs are in \code{list_pheno$phenotype_results$phenotype}
+  and \code{list_pheno$phenotype_results$pheno_sd}.
 }
 \description{
-Run the core \emph{phylogenize} pipeline without rendering plots.
+Run the analysis without rendering an HTML report. You can save the returned
+object and make reports later, which is useful for long analyses.
 }
 \details{
-This function resolves options from \code{pz.options()} defaults plus any
-overrides supplied through \code{...}, then passes that resolved option object
-through the pipeline.
+This function resolves options from \code{pz.options()} defaults
+  plus any overrides supplied through \code{...}, then passes that resolved
+  option object through the pipeline.
+  This function creates \code{out_dir}, but does not automatically save its
+  return value as an RDS file. Use \code{saveRDS()} to keep it for later.
+  Set \code{do_enr=FALSE} to skip enrichment, then use
+  \code{augment_with_enrichments()} if you want to add it later.
+}
+\seealso{
+\code{\link{phylogenize}}, \code{\link{render_core_report}},
+  \code{\link{render_gene_report}}
 }

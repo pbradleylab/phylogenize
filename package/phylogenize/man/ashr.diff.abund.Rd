@@ -7,40 +7,92 @@
 ashr.diff.abund(abd.meta, ..., .opts = NULL)
 }
 \arguments{
-\item{abd.meta}{A list giving an abundance matrix and metadata.}
+\item{abd.meta}{A list with \code{mtx}, a taxon-by-sample abundance matrix
+with row and column names, and \code{metadata}, a data frame containing
+the sample IDs and columns selected by \code{sample_column},
+\code{env_column}, and optionally \code{dset_column}.}
+
 \item{...}{Option overrides; see \code{pz.options()}.}
+
 \item{.opts}{Internal resolved options object.}
 }
 \value{
-A list containing named shrunken estimates (\code{pheno}), posterior standard
-deviations (\code{sd}), and a table with taxon IDs (\code{tbl}).
+A list containing named shrunken estimates (\code{pheno}), posterior
+  standard deviations (\code{sd}), and a table with taxon IDs (\code{tbl}).
+  These describe species phenotypes, rather than gene-association p-values.
 }
 \description{
-Calculate differential abundances using ANCOMBC2, MaAsLin2, or ALDEx3, then
-smooth the results with adaptive shrinkage. The selected method must be installed.
+Estimate species differential abundance with ANCOMBC2, MaAsLin2, or ALDEx3,
+then apply adaptive shrinkage with AshR. Install your chosen method in the
+same R environment as phylogenize before running this function.
 }
 \details{
-The options \code{env_column}, \code{dset_column}, and \code{which_envir}
-specify the environment, nuisance dataset, and focal environment.
-\code{diff_abund_method} chooses ANCOMBC2, MaAsLin2, or ALDEx3 (case insensitive).
+Some particularly relevant options are:
+\describe{
+  \item{env_column}{String. Name of column in metadata file containing the
+  environment annotations.}
+  \item{dset_column}{String. Name of column in metadata file containing the
+  dataset annotations. Will be incorporated as a "nuisance" variable.}
+  \item{which_envir}{String. Which environment are we contrasting?}
+  \item{diff_abund_method}{String. Either "ANCOMBC2", "Maaslin2", or
+  "ALDEx3" (case insensitive).}
+  \item{aldex3_scale}{For ALDEx3: "tss", "clr", a metadata column name,
+  or positive measured abundances named by sample ID.}
+  \item{aldex3_gamma}{Scale uncertainty SD in log2 units. Default 0.5;
+  zero fixes the scale model or supplied measurements.}
+  \item{aldex3_nsample}{Number of ALDEx3 Monte Carlo draws. Default 2000.}
+}
 
 ALDEx3 requires raw, nonnegative integer counts and ALDEx3 >= 1.4.0.
-\code{aldex3_scale} accepts \code{"tss"} (default), \code{"clr"}, a metadata
-column name, or positive measured abundances named by sample ID. Supplied scales
-are matched to retained sample IDs and converted to log2 internally.
-\code{aldex3_gamma} sets scale uncertainty SD in log2 units (default 0.5).
-It applies to model coefficients for TSS/CLR, or to independent per-sample
-measurement uncertainty for supplied scales. Zero fixes the scale assumption
-or supplied measurements; read-sampling uncertainty remains.
-\code{aldex3_nsample} sets the Monte Carlo draw count (default 2000).
+  Each retained sample must have a positive total count. To install ALDEx3,
+  run \code{install.packages("ALDEx3")} in the R environment used for this
+  analysis. ALDEx3 is optional for other analysis methods.
 
-The requested categorical environment is contrasted against the first remaining
-factor level. The dataset is included as a nuisance term if it has multiple
-levels. Numeric environments are also supported.
+  Use \code{aldex3_scale="tss"} for an assumption of no systematic
+  total-abundance difference, or \code{"clr"} for a centered log-ratio scale
+  model. Both allow scale uncertainty through \code{aldex3_gamma}.
+  Supplied measured scales are matched to retained sample IDs and converted
+  to log2 internally. Supply positive, finite values in consistent original
+  units; do not log-transform them first. Named vectors require unique,
+  nonempty sample ID names and values for every retained sample. Extra IDs
+  are ignored. Gamma applies to model coefficients for TSS/CLR, or to
+  independent per-sample measurement uncertainty for supplied sample scales.
+  Zero fixes the scale assumption or supplied measurements; read-sampling
+  uncertainty remains. Set a random seed before the call for reproducibility.
 
-Before adaptive shrinkage, each feature's Monte Carlo estimates are approximated
-by a normal distribution with the same mean and total variance:
-mean(within-fit SE squared) plus the variance of draw-specific estimates.
-This propagates sampling and scale variation into the phenotype uncertainty.
+  The requested categorical environment is contrasted against the first
+  remaining factor level; the dataset column is included as a nuisance term
+  when it contains multiple levels. For case versus control, a positive
+  phenotype for \code{which_envir="case"} means higher modeled case abundance.
+  With \code{categorical=FALSE}, a numeric environment instead estimates the
+  log2 abundance change per unit increase; \code{which_envir} does not select
+  a contrast. The integration fits an environment term and, when needed, a
+  categorical dataset term. Custom formulas and random effects are not
+  exposed. The design must have full rank and residual degrees of freedom.
+
+  Before adaptive shrinkage, each feature's Monte Carlo estimates are
+  approximated by a normal distribution with the same mean and total variance:
+  mean(within-fit SE squared) plus the variance of draw-specific estimates.
+  This propagates sampling and scale variation into the phenotype uncertainty.
 }
-\seealso{\code{\link{pz.options}}}
+\examples{
+if (requireNamespace("ALDEx3", quietly=TRUE) &&
+    utils::packageVersion("ALDEx3") >= "1.4.0") {
+    set.seed(42)
+    samples <- paste0("sample", 1:12)
+    counts <- matrix(rpois(144, 80), nrow=12,
+        dimnames=list(paste0("species", 1:12), samples))
+    counts[1:3, 7:12] <- counts[1:3, 7:12] + 200
+    metadata <- data.frame(sample=samples,
+        env=rep(c("control", "case"), each=6),
+        microbial_load=rep(c(1e8, 2e8), each=6))
+    abundance <- ashr.diff.abund(list(mtx=counts, metadata=metadata),
+        diff_abund_method="ALDEx3", which_envir="case",
+        aldex3_scale="microbial_load", aldex3_gamma=0.5,
+        aldex3_nsample=32, ncl=1, error_to_file=FALSE)
+    head(abundance$pheno)
+}
+}
+\seealso{
+\code{\link{pz.options}}, \code{\link{phylogenize}}
+}

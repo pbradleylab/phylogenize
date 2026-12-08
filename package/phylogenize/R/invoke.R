@@ -16,8 +16,23 @@ ensure_parent_dir <- function(path, .opts=NULL) {
     ensure_output_dir(dirname(path), .opts=.opts)
 }
 
-#' Run *phylogenize* start to finish, then render an interactive report on the
-#' results.
+#' Run phylogenize and render a report
+#'
+#' Read community data, estimate species phenotypes, test gene associations,
+#' and render an interactive HTML report. This is a convenient starting point
+#' for a complete analysis.
+#'
+#' @details Pass options directly through \code{...} for this run, or set
+#'   session defaults with \code{pz.options()}. Direct overrides do not change
+#'   those defaults. Choose \code{which_phenotype="abundance"} and
+#'   \code{diff_abund_method="ALDEx3"} to use ALDEx3; see
+#'   \code{\link{ashr.diff.abund}} for its count and scale requirements.
+#'
+#'   The output directory is created if needed. Results are saved to
+#'   \code{rds_output_file} inside \code{out_dir} unless that option is empty.
+#'   The report uses the basename of \code{output_file} inside \code{out_dir}.
+#'   The defaults are \code{"core_output.rds"}, \code{"results.html"}, and
+#'   the current directory. Reference files must be available in \code{data_dir}.
 #'
 #' @param do_cache Turn on or off Rmarkdown's caching (default: TRUE).
 #' @param reset_after Deprecated compatibility argument; options are resolved
@@ -25,6 +40,10 @@ ensure_parent_dir <- function(path, .opts=NULL) {
 #' @param do_enr Generate enrichment tables? (default: TRUE)
 #' @param ... Other parameters to override defaults (see ?pz.options for a full
 #'   list).
+#' @return A core result list containing \code{list_pheno}, \code{list_signif},
+#'   optional \code{enr_tbls}, and the resolved \code{options} for this run.
+#' @seealso \code{\link{phylogenize_core}}, \code{\link{render_core_report}},
+#'   \code{\link{render_gene_report}}, \code{\link{pz.options}}
 #' @export
 phylogenize <- function(do_cache=TRUE,
                         reset_after=TRUE,
@@ -69,22 +88,37 @@ phylogenize <- function(do_cache=TRUE,
 }
 
 
-#' Run just the core of the *phylogenize* pipeline start to finish, without
-#' making all of the plots. Useful when incorporating phylogenize into a longer
-#' analysis, or when you don't want to wait for everything to render.
+#' Run the core phylogenize pipeline
+#'
+#' Run the analysis without rendering an HTML report. You can save the returned
+#' object and make reports later, which is useful for long analyses.
 #'
 #' @details This function resolves options from \code{pz.options()} defaults
 #'   plus any overrides supplied through \code{...}, then passes that resolved
 #'   option object through the pipeline.
+#'   This function creates \code{out_dir}, but does not automatically save its
+#'   return value as an RDS file. Use \code{saveRDS()} to keep it for later.
+#'   Set \code{do_enr=FALSE} to skip enrichment, then use
+#'   \code{augment_with_enrichments()} if you want to add it later.
 #'
 #' @param do_enr Run enrichment analysis. Can skip to save time (default: TRUE)
-#' @param do_POMS to run POMS method. (default: FALSE)
-#' @param force_return_data Return the input data and metadata, even if not
-#'   using POMS (default: FALSE).
-#' @param p.method Function that returns the effect size and p-value per gene
-#'   (default: phylolm.fx.pv). Can be overridden to use (for example) a plain
-#'   linear model instead, for the sake of comparison.
+#' @param do_POMS Run the POMS method. Default: FALSE. It is also selected by
+#'   \code{core_method="POMS"}.
+#' @param force_return_data Request processed input data and metadata in the
+#'   result. Data are also retained when needed by the workflow. Default: FALSE.
+#' @param p.method Function returning an effect size and p-value per gene for
+#'   classic regression methods. Default: \code{phylolm.fx.pv}. The
+#'   \code{core_method} option selects the association method, including the
+#'   resampling and POMS methods that use their own fitting routines.
 #' @param ... Parameters to override defaults.
+#' @param .opts Internal resolved options object.
+#' @return A list containing \code{list_pheno} (including species phenotypes
+#'   and the reference database), \code{list_signif} (gene-association results),
+#'   optional \code{enr_tbls}, and \code{options}. Abundance phenotypes and
+#'   their posterior SDs are in \code{list_pheno$phenotype_results$phenotype}
+#'   and \code{list_pheno$phenotype_results$pheno_sd}.
+#' @seealso \code{\link{phylogenize}}, \code{\link{render_core_report}},
+#'   \code{\link{render_gene_report}}
 #' @export
 phylogenize_core <- function(
         do_enr=TRUE,
@@ -165,7 +199,11 @@ phylogenize_core <- function(
                 options=opts))
 }
 
-#' Take the output of `phylogenize_core` and generate a report.
+#' Render a report from saved phylogenize results
+#'
+#' Create an interactive HTML report from a result object returned by
+#' \code{phylogenize()} or \code{phylogenize_core()}. Read a saved RDS with
+#' \code{readRDS()} before passing it here.
 #'
 #' @details This function renders from options stored in \code{core$options}
 #'   plus any overrides supplied through \code{...}; it does not mutate
@@ -176,13 +214,17 @@ phylogenize_core <- function(
 #'
 #' @param core Output from `phylogenize_core()` (a named list; see
 #'   `?phylogenize_core`).
-#' @param output_file Path giving what to name the resulting HTML file.
+#' @param output_file HTML filename. Its basename is written inside
+#'   \code{out_dir}; use \code{out_dir} to choose the destination directory.
 #' @param report_input Optionally specify which notebook to knit (useful for
 #'   testing).
-#' @param do_cache Turn on or off Rmarkdown's caching. (Default: TRUE)
+#' @param do_cache Turn on or off R Markdown caching. Default: FALSE.
 #' @param reset_after Deprecated compatibility argument; report options are
 #'   resolved locally.
+#' @param verbose Print resolved options before rendering.
 #' @param ... Other options to override options in `core`.
+#' @param .opts Internal resolved options object.
+#' @return The path to the rendered HTML report.
 #' @export
 render_core_report <- function(core,
                                output_file="phylogenize-report.html",
@@ -311,11 +353,15 @@ render_gene_report <- function(core, genes=NULL, families=NULL, keywords=NULL,
 
 #' Add enrichments after the fact to a phylogenize core object.
 #' 
-#' @details This helper resolves options from \code{pz.options()} defaults plus
-#'   any overrides supplied through \code{...}.
+#' @details Options stored in \code{core$options} are used with local overrides
+#'   from \code{...}. If the object has no saved options, session defaults are
+#'   used. Association tests are reused, and enrichment tables are exported to
+#'   the resolved \code{out_dir}.
 #'
 #' @param core The named list obtained from running `phylogenize_core()`.
 #' @param ... Option overrides.
+#' @param .opts Internal resolved options object.
+#' @return The core object with enrichment results in \code{enr_tbls}.
 #' @export
 augment_with_enrichments <- function(core, ..., .opts=NULL) {
     base_opts <- .opts
