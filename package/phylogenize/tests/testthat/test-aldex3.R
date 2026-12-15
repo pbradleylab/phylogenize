@@ -76,6 +76,28 @@ test_that("ALDEx3 runs through AshR and preserves numeric and X-prefixed taxon I
     expect_equal(opts("aldex3_scale"), "tss")
 })
 
+test_that("large ALDEx3 fits reach streaming without integer overflow", {
+    skip_if_not_installed("ALDEx3", minimum_version="1.4.0")
+    data <- aldex3_fixture()
+    opts <- aldex3_test_options()
+    # Exceed the 32-bit product limit with a tiny matrix. Stop before sampling
+    # so the regression exercises ALDEx3's real streaming decision cheaply.
+    nsample <- 20000000L
+    chunk_size <- NULL
+    testthat::local_mocked_bindings(
+        aldex.sampler=function(Y, X, nsample, ...) {
+            chunk_size <<- nsample
+            stop("Reached streamed sampler", call.=FALSE)
+        },
+        .package="ALDEx3")
+    expect_warning(expect_error(
+        fit_aldex3_abundance(data$mtx, data$metadata,
+                             aldex3_nsample=nsample, .opts=opts),
+        "Reached streamed sampler"), NA)
+    expect_gt(chunk_size, 0)
+    expect_lt(chunk_size, nsample)
+})
+
 test_that("measured metadata and named-vector scales produce the same real ALDEx3 fit", {
     skip_if_not_installed("ALDEx3", minimum_version="1.4.0")
     data <- aldex3_fixture()

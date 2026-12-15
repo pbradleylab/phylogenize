@@ -134,8 +134,10 @@ fit_aldex3_abundance <- function(mtx, metadata, ..., .opts=NULL) {
     mtx <- mtx[rowSums(mtx) > 0, , drop=FALSE]
     scale_args <- aldex3_scale_arguments(metadata, .opts=opts)
     pz.message("  ..........Running ALDEx3...", .opts=opts)
+    # Keep the integer-valued draw count in double storage: ALDEx3 multiplies
+    # it by matrix dimensions when deciding whether to stream large fits.
     result <- do.call(ALDEx3::aldex, c(list(
-        Y=mtx, X=formula, data=metadata, nsample=as.integer(nsample),
+        Y=mtx, X=formula, data=metadata, nsample=as.double(nsample),
         n.cores=opts("ncl"), return.pars=c("estimate", "std.error")
     ), scale_args))
     # The focal term is first in the formula; its last treatment-coded column
