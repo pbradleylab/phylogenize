@@ -14,7 +14,7 @@ uses robust regression and resampling through `repermulize`. Phylogenetic
 linear models and [POMS](https://academic.oup.com/bioinformatics/article/38/22/5055/6731923)
 are also available. The method is described in our
 [bioRxiv preprint](https://www.biorxiv.org/content/10.64898/2026.07.15.738685)
-(Kananen et al., 2026), posted July 16, 2026.
+(Kananen et al., 2026).
 
 This guide describes the current source checkout, version 2.0.4. If you are
 upgrading an older installation, check its version and follow the source
