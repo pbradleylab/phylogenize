@@ -656,8 +656,37 @@ reports continue to use their existing settings. Rendering a saved core reuses
 its association results. The 0.05 significance cutoff applies to q-values;
 `gene_pd_min_frac` applies to values in the gene matrix.
 
-Double-ring gene profiles are generated separately from
-the same saved core object, without rerunning association tests:
+Explore one double-ring gene profile directly from the saved core object:
+
+```r
+p <- plot_gene_profile(core, gene = "your_gene_id", taxon = "Lachnospiraceae",
+                       gene_min_frac = 0)
+p
+
+# Customize and save the editable ggplot.
+p + ggplot2::labs(title = "My gene profile")
+ggplot2::ggsave("gene-profile.png", p, width = 8, height = 8)
+
+# Get hover details and zoom in an interactive viewer.
+widget <- plot_gene_profile(core, gene = "your_gene_id", taxon = "Lachnospiraceae",
+                            gene_min_frac = 0, interactive = TRUE)
+widget
+htmlwidgets::saveWidget(widget, "gene-profile.html")
+```
+
+`plot_gene_profile()` returns a plot without generating a report. Supply one
+exact gene ID and modeled taxon name; `taxon` can be omitted when the gene occurs
+in only one available taxon. Taxa can be families, orders, or another modeled
+rank. Nonsignificant and untested genes can also be explored. The function uses
+saved species phenotypes, annotations, and association statistics, and requires
+at least two species shared by the tree, gene matrix, and finite phenotypes.
+Its ring and displayed PD use `gene_min_frac` from the saved analysis; the
+example sets it to zero so any positive gene value counts as present. Report
+gallery filters (`gene_plot_pd`, `gene_plot_max`, and `gene_plot_ids`) do not
+suppress an explicitly requested plot. Option overrides apply to that call.
+
+Generate HTML collections of double-ring profiles from the same saved core
+object, without rerunning association tests:
 
 ```r
 # Inspect an exact gene ID, including a nonsignificant or untested gene.

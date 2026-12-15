@@ -339,6 +339,7 @@ render_core_report <- function(core,
 #'   CSV name, so differently named reports can share an output directory. Keep
 #'   the asset directory beside the HTML when sharing it.
 #'
+#' @seealso \code{\link{plot_gene_profile}} for one editable or interactive plot.
 #' @param core Output from \code{phylogenize_core()} or \code{phylogenize()}.
 #' @param genes Optional character vector of exact gene IDs.
 #' @param families Optional character vector of exact modeled family names.

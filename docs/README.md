@@ -10,6 +10,13 @@ In R, `?phylogenize` is the entry point for a complete run,
 all defaults. The [development checks](../README.md#development-checks) show
 how to run the ALDEx3 integration tests from a source checkout.
 
+Use `plot_gene_profile(core, gene="your_gene_id", taxon="your_taxon")` to
+explore an individual double-ring profile as an editable ggplot. Set
+`interactive=TRUE` for species tooltips and zoom, and `gene_min_frac=0` to
+count any positive gene value as present in its ring and PD. See
+`?plot_gene_profile` and the [main guide](../README.md) for saving and
+customization examples.
+
 ## Explore the example reports
 
 [Download the interactive gallery](report-examples.zip), extract the ZIP, and

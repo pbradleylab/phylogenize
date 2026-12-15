@@ -65,3 +65,6 @@ Supply at least one selection. Values within each selection are
   CSV name, so differently named reports can share an output directory. Keep
   the asset directory beside the HTML when sharing it.
 }
+\seealso{
+\code{\link{plot_gene_profile}} for one editable or interactive plot.
+}

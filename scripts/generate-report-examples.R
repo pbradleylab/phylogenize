@@ -88,15 +88,7 @@ heatmap_plot <- phylogenize::single.cluster.plot(
 distributions <- phylogenize::plot.pheno.distributions(phenotype, pz.db, .opts=opts)
 gene_data <- phylogenize:::gene.report.data(core, families=family, .opts=opts)
 ring_plots <- lapply(c("demo_transport", "demo_regulator"), function(gene_id) {
-    g <- gene_data[gene_data$gene == gene_id, ]
-    subtitle <- paste(g$description, paste("Family:", family),
-        sprintf("%s; q=%.2g; effect=%.2g; relative PD=%.3g; carriers=%d/%d",
-                g$direction, g$q.value, g$effect.size, g$relative_pd,
-                g$n_present, g$n_species), sep="\n")
-    phylogenize:::double_ring(
-        ggtree::ggtree(trees[[family]], layout="circular"), phenotype,
-        presence[[family]][gene_id, ], scale, name=paste("Gene:", gene_id),
-        desc=subtitle, taxonomy=pz.db$taxonomy, .opts=opts)
+    phylogenize::plot_gene_profile(core, gene=gene_id, taxon=family)
 })
 # The plots use sans-serif text; embed one font family instead of three.
 ring_font <- gdtools::font_liberation("sans")
