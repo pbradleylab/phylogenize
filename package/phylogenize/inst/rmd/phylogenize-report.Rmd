@@ -303,14 +303,17 @@ phylogenize:::report.taxon.plots(cluster.plots, "gene-heatmap", captions=cluster
 ## Gene-level phylogenetic diversity
 
 Relative PD summarizes the phylogenetic spread of each significant gene;
-carrier counts are saved in `gene-pd.csv`. Generate double-ring gene profiles
+PD and carrier counts are saved in `gene-pd.csv`. Gene values strictly above
+`r opts('gene_pd_min_frac')` count as present in this export. Set
+`gene_pd_sort_by="relative_pd"` to sort all rows by descending PD.
+Generate double-ring gene profiles
 separately with `render_gene_report(core, genes=...)`, `families=...`, or
 `keywords=...` using the saved core result object.
 
 ```{r gene_pd_table, echo=FALSE, warning=FALSE, message=FALSE, cache=FALSE}
 gene_pd <- NULL
 if (!is.null(signif_genes) && !skip_phenotypes) {
-    gene_pd <- phylogenize:::gene.pd.table(pz.db, phenotype, signif_genes,
+    gene_pd <- phylogenize:::gene.pd.export(pz.db, phenotype, signif_genes,
                                           .opts=opts)
 }
 if (!is.null(gene_pd)) {

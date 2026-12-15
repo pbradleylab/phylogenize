@@ -23,6 +23,9 @@ Descriptions of these options follow.
 
 \describe{
   \item{out_dir}{String. Directory for results, logs, and generated mapping files. Created by the main workflows if needed. Default: "./".}
+  \item{gene_pd_min_frac}{Numeric. Gene values strictly above this threshold count as present in gene-pd.csv, independently of gene_min_frac. Default: 0 (any positive value).}
+  \item{gene_pd_sort_by}{String or NULL. Column used to sort all rows of gene-pd.csv, for example "relative_pd" or "n_present". Default: NULL (taxon, direction, then q-value).}
+  \item{gene_pd_decreasing}{Boolean. Sort gene-pd.csv in descending order when gene_pd_sort_by is supplied. Missing values appear last. Default: TRUE.}
   \item{working_dir}{String. Working directory option; main analysis and report calls resolve it to the current R working directory. Default: ".".}
   \item{abundance_file}{String. Path to a taxon-by-sample table with a header and taxon IDs in its first column. Default: "" (supply your file).}
   \item{biom_file}{String. Path to a BIOM abundance file. Default: "" (supply your file for BIOM input).}

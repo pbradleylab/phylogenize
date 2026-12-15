@@ -624,7 +624,39 @@ function to skip enrichment. You can add it later with
 `core <- augment_with_enrichments(core, out_dir="output/human_gut_prevalence")`.
 
 The main report contains global summaries, heat maps, enrichment results, and
-the `gene-pd.csv` export. Double-ring gene profiles are generated separately from
+the `gene-pd.csv` export. The PD CSV counts any gene value strictly above zero
+as present, using `gene_pd_min_frac = 0`, independently of the analysis's
+`gene_min_frac`. It includes the run's significant positive and negative genes
+after effect-size and presence filtering (the default significance cutoff is
+q-value ≤ 0.05). To rank all exported rows by descending PD across taxa and
+effect directions, use:
+
+```r
+render_core_report(core, out_dir = "output/human_gut_prevalence",
+                   gene_pd_min_frac = 0,
+                   gene_pd_sort_by = "relative_pd",
+                   gene_pd_decreasing = TRUE)
+```
+
+Choose another CSV column with `gene_pd_sort_by`, such as `"n_present"` or
+`"fraction_present"`. Sorting applies across all exported taxa and effect
+directions. To sort by increasing q-value instead:
+
+```r
+render_core_report(core, out_dir = "output/human_gut_prevalence",
+                   gene_pd_sort_by = "q.value",
+                   gene_pd_decreasing = FALSE)
+```
+
+`gene_pd_decreasing` defaults to `TRUE`; missing values appear last in either
+direction. Set `gene_pd_sort_by = NULL` (the default) to keep the original
+taxon, effect direction, and q-value ordering. These options control
+`gene-pd.csv`; the PD presence threshold and ordering for focused gene-profile
+reports continue to use their existing settings. Rendering a saved core reuses
+its association results. The 0.05 significance cutoff applies to q-values;
+`gene_pd_min_frac` applies to values in the gene matrix.
+
+Double-ring gene profiles are generated separately from
 the same saved core object, without rerunning association tests:
 
 ```r
@@ -728,6 +760,9 @@ need to be supplied for the input format you choose.
 | `meas_err` | `TRUE` | Estimate measurement error in phylogenetic linear models when applicable. |
 | `minimum` | `3` | Minimum number of present and absent observations required for a gene to be tested or retained. |
 | `gene_min_frac` | `0.5` | For fractional gene matrices, value above which a gene is treated as present. |
+| `gene_pd_min_frac` | `0` | Gene presence threshold for `gene-pd.csv` only; any positive value counts by default. |
+| `gene_pd_sort_by` | `NULL` | CSV column to sort all PD rows by, such as `"relative_pd"`. Default preserves taxon, direction, and q-value order. |
+| `gene_pd_decreasing` | `TRUE` | Sort the selected PD CSV column in descending order; missing values appear last. |
 | `min_fx` | `0` | Minimum effect size used by the non-equivalence filter for significant hits. |
 | `pctmin` | `0.025` | Minimum fraction of a tree's tips that must be observed or retained for that taxon to be tested. |
 | `treemin` | `10` | Minimum number of retained tips required for a taxon/tree to be tested. |

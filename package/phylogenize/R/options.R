@@ -20,6 +20,9 @@ default_params <- list(
     devel_pkgdir = 'package/phylogenize',
     gene_color_absent = 'white',
     gene_color_present = 'coral',
+    gene_pd_min_frac = 0,
+    gene_pd_sort_by = NULL,
+    gene_pd_decreasing = TRUE,
     gene_plot_pd = c(0, 1),
     gene_plot_max = Inf,
     gene_plot_ids = NULL,
@@ -90,6 +93,9 @@ PZ_OPTIONS <- settings::options_manager(.list=default_params)
 #' @section File input/output and paths:
 #' \describe{
 #'   \item{out_dir}{String. Directory for results, logs, and generated mapping files. Created by the main workflows if needed. Default: "./".}
+#'   \item{gene_pd_min_frac}{Numeric. Gene values strictly above this threshold count as present in gene-pd.csv, independently of gene_min_frac. Default: 0 (any positive value).}
+#'   \item{gene_pd_sort_by}{String or NULL. Column used to sort all rows of gene-pd.csv, for example "relative_pd" or "n_present". Default: NULL (taxon, direction, then q-value).}
+#'   \item{gene_pd_decreasing}{Boolean. Sort gene-pd.csv in descending order when gene_pd_sort_by is supplied. Missing values appear last. Default: TRUE.}
 #'   \item{working_dir}{String. Working directory option; main analysis and report calls resolve it to the current R working directory. Default: ".".}
 #'   \item{abundance_file}{String. Path to a taxon-by-sample table with a header and taxon IDs in its first column. Default: "" (supply your file).}
 #'   \item{biom_file}{String. Path to a BIOM abundance file. Default: "" (supply your file for BIOM input).}
@@ -194,6 +200,12 @@ pz.resolve.options <- function(..., .opts=NULL) {
     dots <- list(...)
     if (is.null(.opts)) {
         return(do.call(settings::clone_and_merge, c(list(PZ_OPTIONS), dots)))
+    }
+    # Saved core results may predate options added in newer package versions.
+    defaults <- PZ_OPTIONS()
+    missing_defaults <- defaults[setdiff(names(defaults), names(.opts()))]
+    if (length(missing_defaults) > 0) {
+        .opts <- settings::options_manager(.list=c(.opts(), missing_defaults))
     }
     if (length(dots) == 0) {
         return(.opts)

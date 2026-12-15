@@ -73,17 +73,95 @@ test_that("focused reports respect plot filters and handle missing data", {
                  "require named species phenotypes")
 })
 
-test_that("global reports keep PD exports without constructing gene profiles", {
+test_that("PD exports count all positive values independently of analysis presence", {
     core <- gene_report_fixture()
+    db <- core$list_pheno$pz.db
+    db$gene.presence$FamilyA["gene1", ] <- c(0.001, 0.5, 0, 0)
+    db$gene.presence$FamilyA["gene6", ] <- c(0, 0, 0, 0)
+    phenotype <- core$list_pheno$phenotype_results$phenotype
+    before <- core$options()
+
+    pd <- gene.pd.export(db, phenotype, core$list_signif, .opts=core$options)
+    gene1 <- pd[pd$taxon == "FamilyA" & pd$gene == "gene1", ]
+    expect_equal(gene1$n_present, 2)
+    expect_equal(gene1$fraction_present, 0.5)
+    expect_equal(unname(gene1$relative_pd), 1/3)
+    gene6 <- pd[pd$gene == "gene6", ]
+    expect_equal(gene6$n_present, 0)
+    expect_equal(unname(gene6$relative_pd), 0)
+    expect_true(all(pd$q.value <= 0.05))
+    expect_false(any(pd$gene %in% c("gene3", "gene4", "gene5")))
+
+    pd <- gene.pd.export(db, phenotype, core$list_signif,
+                          gene_pd_min_frac=0.5, .opts=core$options)
+    expect_equal(pd$n_present[pd$taxon == "FamilyA" & pd$gene == "gene1"], 0)
+    expect_equal(core$options(), before)
+})
+
+test_that("PD exports sort across taxa and directions by the selected column", {
+    core <- gene_report_fixture()
+    db <- core$list_pheno$pz.db
+    db$gene.presence$FamilyB["gene2", ] <- c(1, 1, 1, 1)
+    db$trees$FamilyA$edge.length[] <- NA_real_
+    phenotype <- core$list_pheno$phenotype_results$phenotype
+
+    pd <- gene.pd.export(db, phenotype, core$list_signif,
+                          gene_pd_sort_by="relative_pd", .opts=core$options)
+    expect_equal(pd$taxon[1], "FamilyB")
+    expect_equal(pd$gene[1], "gene2")
+    expect_equal(unname(pd$relative_pd[1]), 1)
+    expect_true(all(is.na(pd$relative_pd[-1])))
+
+    db$trees$FamilyA <- core$list_pheno$pz.db$trees$FamilyA
+    pd <- gene.pd.export(db, phenotype, core$list_signif,
+                          gene_pd_sort_by="relative_pd", .opts=core$options)
+    expect_equal(pd$relative_pd, sort(pd$relative_pd, decreasing=TRUE))
+    expect_equal(pd$taxon[1], "FamilyB")
+    expect_equal(as.character(pd$direction[1]), "Negative")
+    pd <- gene.pd.export(db, phenotype, core$list_signif,
+                          gene_pd_sort_by="n_present", gene_pd_decreasing=FALSE,
+                          .opts=core$options)
+    expect_equal(pd$n_present, sort(pd$n_present))
+    pd <- gene.pd.export(db, phenotype, core$list_signif, .opts=core$options)
+    expect_equal(pd$taxon, c("FamilyA", "FamilyA", "FamilyA", "FamilyB"))
+    expect_equal(pd$gene, c("gene1", "gene6", "gene2", "gene2"))
+})
+
+test_that("PD exports reject invalid settings", {
+    core <- gene_report_fixture()
+    export <- function(...) gene.pd.export(core$list_pheno$pz.db,
+        core$list_pheno$phenotype_results$phenotype, core$list_signif,
+        ..., .opts=core$options)
+    expect_error(export(gene_pd_sort_by="missing"), "Unknown gene_pd_sort_by column")
+    expect_error(export(gene_pd_sort_by=c("gene", "taxon")), "one column name")
+    expect_error(export(gene_pd_sort_by=NA_character_), "one column name")
+    expect_error(export(gene_pd_decreasing=NA), "must be TRUE or FALSE")
+    expect_error(export(gene_pd_min_frac=-0.1), "between 0 and 1")
+    expect_error(export(gene_pd_min_frac=NA_real_), "between 0 and 1")
+    core$list_signif <- NULL
+    expect_null(export(gene_pd_sort_by="relative_pd"))
+})
+
+test_that("global reports keep sorted PD exports without constructing gene profiles", {
+    core <- gene_report_fixture()
+    core$list_pheno$pz.db$gene.presence$FamilyB["gene2", ] <- c(0.001, 0.01, 0.5, 1)
+    saved_options <- core$options()
+    saved_options[c("gene_pd_min_frac", "gene_pd_sort_by", "gene_pd_decreasing")] <- NULL
+    core$options <- settings::options_manager(.list=saved_options)
     out <- tempfile("global-report-")
     # Plot-selection settings cannot prevent a global report from rendering.
     output <- render_core_report(core, out_dir=out, skip_graphs=TRUE,
-                                  gene_plot_pd="unused")
+                                  gene_plot_pd="unused", gene_pd_sort_by="relative_pd")
     html <- paste(readLines(output, warn=FALSE), collapse="\n")
     expect_false(grepl('id="gene-plot-gallery"', html, fixed=TRUE))
     expect_false(dir.exists(file.path(out, "gene-plots")))
     pd <- read.csv(file.path(out, "gene-pd.csv"))
     expect_equal(nrow(pd), 4)
+    expect_equal(pd$relative_pd, sort(pd$relative_pd, decreasing=TRUE))
+    expect_equal(pd$taxon[1], "FamilyB")
+    expect_equal(pd$n_present[1], 4)
+    expect_equal(pd$relative_pd[1], 1)
+    expect_equal(core$options(), saved_options)
     expect_false("selected" %in% names(pd))
     template <- readLines(system.file("rmd", "phylogenize-report.Rmd", package="phylogenize"))
     expect_false(any(grepl("double_ring|print.gene.ring|gene_pd_plots", template)))

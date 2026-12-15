@@ -598,6 +598,35 @@ gene.pd.table <- function(pz.db, phenotype, signif.genes, ..., .opts=NULL,
                    dplyr::desc(abs(effect.size)), gene)
 }
 
+#' Prepare the main report's PD export without changing gene-profile ordering.
+#' @noRd
+gene.pd.export <- function(pz.db, phenotype, signif.genes, ..., .opts=NULL) {
+    opts <- pz.resolve.options(..., .opts=.opts)
+    min_frac <- opts('gene_pd_min_frac')
+    sort_by <- opts('gene_pd_sort_by')
+    decreasing <- opts('gene_pd_decreasing')
+    if (!is.numeric(min_frac) || length(min_frac) != 1 || !is.finite(min_frac) ||
+        min_frac < 0 || min_frac > 1) {
+        pz.error("gene_pd_min_frac must be a number between 0 and 1", .opts=opts)
+    }
+    if (!is.null(sort_by) && (!is.character(sort_by) || length(sort_by) != 1 ||
+        is.na(sort_by) || !nzchar(sort_by))) {
+        pz.error("gene_pd_sort_by must be NULL or one column name", .opts=opts)
+    }
+    if (!is.logical(decreasing) || length(decreasing) != 1 || is.na(decreasing)) {
+        pz.error("gene_pd_decreasing must be TRUE or FALSE", .opts=opts)
+    }
+    pd <- gene.pd.table(pz.db, phenotype, signif.genes,
+                         gene_min_frac=min_frac, .opts=opts)
+    if (is.null(pd) || is.null(sort_by)) return(pd)
+    if (!sort_by %in% names(pd)) {
+        pz.error(paste0("Unknown gene_pd_sort_by column: ", sort_by,
+                        ". Available columns: ", paste(names(pd), collapse=", ")),
+                 .opts=opts)
+    }
+    pd[order(pd[[sort_by]], decreasing=decreasing, na.last=TRUE), , drop=FALSE]
+}
+
 #' Select genes before calculating PD or constructing any plots.
 #' @noRd
 gene.report.data <- function(core, genes=NULL, families=NULL, keywords=NULL,

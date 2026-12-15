@@ -211,6 +211,17 @@ phylogenize_core <- function(
 #'   The main HTML includes a taxon selector that filters plots and summary
 #'   tables locally in the browser. Readers can select multiple taxa or restore
 #'   all taxa without rerunning the analysis. Full output files retain all taxa.
+#'   The \code{gene-pd.csv} export counts any positive gene value as presence
+#'   by default (\code{gene_pd_min_frac=0}). Set
+#'   \code{gene_pd_sort_by="relative_pd"} to sort all significant gene rows by
+#'   descending PD across all taxa and effect directions, or choose another
+#'   exported column such as \code{"n_present"}, \code{"fraction_present"}, or
+#'   \code{"q.value"}. \code{gene_pd_decreasing=TRUE} is the default; set it to
+#'   \code{FALSE} for ascending order. Missing values appear last in either
+#'   direction. \code{gene_pd_sort_by=NULL} preserves the original taxon,
+#'   effect direction, and q-value ordering. These options apply to the main
+#'   report's PD CSV. The significance cutoff applies to q-values separately
+#'   from the gene-matrix presence threshold.
 #'
 #' @param core Output from `phylogenize_core()` (a named list; see
 #'   `?phylogenize_core`).
@@ -225,6 +236,17 @@ phylogenize_core <- function(
 #' @param ... Other options to override options in `core`.
 #' @param .opts Internal resolved options object.
 #' @return The path to the rendered HTML report.
+#' @examples
+#' \dontrun{
+#' core <- readRDS("core_output.rds")
+#' # Count any positive gene value and rank significant genes by decreasing PD.
+#' render_core_report(core, out_dir="output/pd",
+#'                    gene_pd_min_frac=0, gene_pd_sort_by="relative_pd",
+#'                    gene_pd_decreasing=TRUE)
+#' # Sort another CSV column in ascending order.
+#' render_core_report(core, out_dir="output/qvalue",
+#'                    gene_pd_sort_by="q.value", gene_pd_decreasing=FALSE)
+#' }
 #' @export
 render_core_report <- function(core,
                                output_file="phylogenize-report.html",
