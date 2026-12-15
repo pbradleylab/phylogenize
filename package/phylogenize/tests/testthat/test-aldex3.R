@@ -65,7 +65,7 @@ test_that("ALDEx3 runs through AshR and preserves numeric and X-prefixed taxon I
     opts <- aldex3_test_options()
     before <- pz.options()
     set.seed(42)
-    result <- ashr.diff.abund(data, .opts=opts)
+    result <- ashr.diff.abund(data, use_ashr=TRUE, .opts=opts)
     expect_named(result, c("pheno", "sd", "tbl"))
     expect_setequal(names(result$pheno), rownames(data$mtx))
     expect_setequal(names(result$sd), rownames(data$mtx))
@@ -74,6 +74,21 @@ test_that("ALDEx3 runs through AshR and preserves numeric and X-prefixed taxon I
     expect_gt(mean(result$pheno[c("001", "2", "X2")]), 0)
     expect_equal(pz.options(), before)
     expect_equal(opts("aldex3_scale"), "tss")
+})
+
+test_that("ALDEx3 defaults to pooled estimates and standard errors without shrinkage", {
+    skip_if_not_installed("ALDEx3", minimum_version="1.4.0")
+    data <- aldex3_fixture()
+    opts <- aldex3_test_options()
+    set.seed(42)
+    raw <- fit_aldex3_abundance(data$mtx, data$metadata, .opts=opts)
+    testthat::local_mocked_bindings(
+        ash_wrapper=function(...) stop("ashr should be disabled"),
+        .package="phylogenize")
+    set.seed(42)
+    observed <- ashr.diff.abund(data, .opts=opts)
+    expect_equal(observed$pheno, setNames(raw$coef, raw$feature))
+    expect_equal(observed$sd, setNames(raw$stderr, raw$feature))
 })
 
 test_that("large ALDEx3 fits reach streaming without integer overflow", {

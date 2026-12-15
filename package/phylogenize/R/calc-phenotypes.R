@@ -262,7 +262,7 @@ calculate_phenotypes <- function(abd.meta, pz.db, ..., .opts=NULL) {
                 }
                 names(phenotype_values) <- phenotype_ids
                 phenotype <- phenotype_values
-            } else { # perform shrinkage on the provided values w/ their stderrs
+            } else { # read estimates and optionally shrink using their standard errors
                 required_pheno_columns <- c("estimate", "stderr")
                 missing_pheno_columns <- setdiff(required_pheno_columns,
                                                  names(p_tbl))
@@ -272,7 +272,6 @@ calculate_phenotypes <- function(abd.meta, pz.db, ..., .opts=NULL) {
                         paste(missing_pheno_columns, collapse=", ")
                     ), .opts=opts)
                 }
-                pz.message("  ..........Running shrinkage on provided phenotype")
                 p_est <- suppressWarnings(as.numeric(p_tbl[["estimate"]]))
                 p_se <- suppressWarnings(as.numeric(p_tbl[["stderr"]]))
                 if (any(is.na(p_est))) {
@@ -298,15 +297,9 @@ calculate_phenotypes <- function(abd.meta, pz.db, ..., .opts=NULL) {
                 }
                 names(p_est) <- phenotype_ids
                 names(p_se) <- phenotype_ids
-                ashr_res <- ash_wrapper(p_est, p_se)
-                phenotype <- ashr_res$result %>%
-                    tibble::as_tibble(rownames="species") %>%
-                    dplyr::select(species, PosteriorMean) %>%
-                    tibble::deframe()
-                pheno_sd <- ashr_res$result %>%
-                    tibble::as_tibble(rownames = "species") %>%
-                    dplyr::select(species, PosteriorSD) %>%
-                    tibble::deframe()
+                estimates <- shrink.phenotype.estimates(p_est, p_se, .opts=opts)
+                phenotype <- estimates$pheno
+                pheno_sd <- estimates$sd
             }
             phenoP <- 0
         } else if (opts("which_phenotype") == "abundance") {

@@ -35,7 +35,8 @@ resampling and POMS methods that use their own fitting routines.}
 A list containing \code{list_pheno} (including species phenotypes
   and the reference database), \code{list_signif} (gene-association results),
   optional \code{enr_tbls}, and \code{options}. Abundance phenotypes and
-  their posterior SDs are in \code{list_pheno$phenotype_results$phenotype}
+  their standard errors (posterior SDs with \code{use_ashr=TRUE}) are in
+  \code{list_pheno$phenotype_results$phenotype}
   and \code{list_pheno$phenotype_results$pheno_sd}.
 }
 \description{

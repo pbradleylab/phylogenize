@@ -495,16 +495,30 @@ cannot have a dataset that perfectly predicts the environment.
 
 For a continuous variable, set `categorical=FALSE` and point `env_column` at
 a numeric metadata column. The phenotype then describes the modeled log2
-abundance change per unit increase in that variable, after shrinkage.
+abundance change per unit increase in that variable.
 `which_envir` is not used to choose a contrast in this mode. The integration
 fits `~ environment` or `~ environment + dataset`; arbitrary formulas and
 random effects are not exposed through these options.
 
-ALDEx3 estimates pass through the same adaptive shrinkage and gene-association
-workflow as the other abundance methods. Phylogenize carries both within-fit
-variance and variation across Monte Carlo draws into the shrinkage step using
-a normal approximation with matching mean and total variance. The resulting
-species phenotypes and posterior standard deviations are saved under
+Ashr adaptive shrinkage is disabled by default (`use_ashr = FALSE`) for all
+abundance methods (ANCOMBC2, MaAsLin2, and ALDEx3). The original effect estimates
+and standard errors are used as species phenotypes and their uncertainties.
+To enable shrinkage for one run, add `use_ashr = TRUE` to `phylogenize()` or
+`phylogenize_core()`:
+
+```r
+# Add this option to your analysis call:
+# use_ashr = TRUE
+
+# Or enable shrinkage as the default for this R session:
+pz.options(use_ashr = TRUE)
+```
+
+`use_ashr = TRUE` uses posterior means and posterior standard deviations from
+ashr, restoring the previous behavior. For ALDEx3, uncertainty combines
+within-fit variance and variation across Monte Carlo draws using a normal
+approximation with matching mean and total variance, whether or not shrinkage
+is enabled. The resulting species phenotypes and uncertainties are saved under
 `results$list_pheno$phenotype_results$phenotype` and
 `results$list_pheno$phenotype_results$pheno_sd`. The gene-association results
 describe associations with those phenotypes; they are not ALDEx3 taxon p-values.
@@ -570,8 +584,12 @@ at least 80% of an ASV's assignments must agree on one species to retain it.
 Use `which_phenotype="provided"` with `phenotype_file="data/phenotypes.tsv"`.
 The first column contains unique database species IDs. A two-column TSV
 contains IDs and finite numeric phenotype values, which are used directly.
-To apply adaptive shrinkage to estimates, provide an ID column plus columns
-named `estimate` and `stderr`; standard errors must be finite and positive.
+To supply estimates with uncertainty, provide an ID column plus columns named
+`estimate` and `stderr`; standard errors must be finite and positive. These
+estimates and standard errors are used directly by default. Add
+`use_ashr = TRUE` to apply adaptive shrinkage and use posterior means and SDs.
+The flag does not affect two-column provided phenotypes, prevalence, or
+specificity scores.
 You still need abundance and sample metadata inputs to establish the observed
 species and validate the analysis.
 
@@ -781,6 +799,7 @@ need to be supplied for the input format you choose.
 | `prior_file` | `""` | Prior file used when `prior_type="file"`. |
 | `categorical` | `TRUE` | For abundance/correlation-style analyses, whether `env_column` should be treated as categorical rather than numeric. |
 | `diff_abund_method` | `"ANCOMBC2"` | Differential abundance method for `which_phenotype="abundance"`: `"ANCOMBC2"`, `"Maaslin2"`, or `"ALDEx3"`. |
+| `use_ashr` | `FALSE` | Apply ashr adaptive shrinkage to abundance estimates or provided `estimate`/`stderr` phenotypes. Set to `TRUE` to use posterior means and SDs. |
 | `aldex3_scale` | `"tss"` | ALDEx3 scale input: `"tss"`, `"clr"`, a metadata column of positive measured sample abundances, or a positive numeric vector named by sample ID. |
 | `aldex3_gamma` | `0.5` | ALDEx3 scale uncertainty SD in log2 units; use `0` for fixed scales. |
 | `aldex3_nsample` | `2000` | Number of ALDEx3 Monte Carlo draws (at least 2). |
@@ -880,7 +899,7 @@ real model fits on synthetic data:
 Rscript -e 'stopifnot(packageVersion("ALDEx3") >= "1.4.0"); testthat::test_local("package/phylogenize", filter="aldex3")'
 ```
 
-This checks sample and scale alignment, uncertainty propagation into AshR,
+This checks sample and scale alignment, uncertainty propagation with optional ashr shrinkage,
 categorical and continuous predictors, input validation, and the tabular
 phenotype pipeline. The database-loading part of that pipeline test uses a
 synthetic fixture, so you do not need to download a reference database.

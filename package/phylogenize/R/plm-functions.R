@@ -1253,6 +1253,21 @@ ash_wrapper <- function(m, s, nw=10, ashr_df=Inf) {
             df=ashr_df)
 }
 
+# Use raw estimates and their standard errors unless adaptive shrinkage is enabled.
+shrink.phenotype.estimates <- function(estimates, standard_errors, .opts=NULL) {
+    opts <- pz.resolve.options(.opts=.opts)
+    use_ashr <- opts("use_ashr")
+    if (!is.logical(use_ashr) || length(use_ashr) != 1 || is.na(use_ashr)) {
+        pz.error("use_ashr must be TRUE or FALSE", .opts=opts)
+    }
+    if (!use_ashr) {
+        return(list(pheno=estimates, sd=standard_errors))
+    }
+    result <- ash_wrapper(estimates, standard_errors)$result
+    list(pheno=setNames(result$PosteriorMean, rownames(result)),
+         sd=setNames(result$PosteriorSD, rownames(result)))
+}
+
 ancombc2_env_result_stem <- function(ancom_results_tbl, env_column, envir) {
     candidates <- unique(c(
         paste0(env_column, envir),
@@ -1382,10 +1397,12 @@ restore.diff.abund.taxon.names <- function(sample_pheno, sample_sd, original_nam
 
 ### calculate differential abundance
 
-#' Calculate and shrink differential abundance estimates
+#' Calculate differential abundance estimates with optional shrinkage
 #'
 #' Estimate species differential abundance with ANCOMBC2, MaAsLin2, or ALDEx3,
-#' then apply adaptive shrinkage with AshR. Install your chosen method in the
+#' optionally applying adaptive shrinkage with ashr when \code{use_ashr=TRUE}.
+#' By default, retain the original estimates and standard errors.
+#' Install your chosen method in the
 #' same R environment as phylogenize before running this function.
 #'
 #' Some particularly relevant options are:
@@ -1397,6 +1414,9 @@ restore.diff.abund.taxon.names <- function(sample_pheno, sample_sd, original_nam
 #'   \item{which_envir}{String. Which environment are we contrasting?}
 #'   \item{diff_abund_method}{String. Either "ANCOMBC2", "Maaslin2", or
 #'   "ALDEx3" (case insensitive).}
+#'   \item{use_ashr}{Boolean. Apply adaptive shrinkage to estimates and return
+#'   posterior means and SDs instead of raw estimates and standard errors.
+#'   Default: FALSE.}
 #'   \item{aldex3_scale}{For ALDEx3: "tss", "clr", a metadata column name,
 #'   or positive measured abundances named by sample ID.}
 #'   \item{aldex3_gamma}{Scale uncertainty SD in log2 units. Default 0.5;
@@ -1431,7 +1451,7 @@ restore.diff.abund.taxon.names <- function(sample_pheno, sample_sd, original_nam
 #'   categorical dataset term. Custom formulas and random effects are not
 #'   exposed. The design must have full rank and residual degrees of freedom.
 #'
-#'   Before adaptive shrinkage, each feature's Monte Carlo estimates are
+#'   Each feature's Monte Carlo estimates are
 #'   approximated by a normal distribution with the same mean and total variance:
 #'   mean(within-fit SE squared) plus the variance of draw-specific estimates.
 #'   This propagates sampling and scale variation into the phenotype uncertainty.
@@ -1442,8 +1462,10 @@ restore.diff.abund.taxon.names <- function(sample_pheno, sample_sd, original_nam
 #'   \code{env_column}, and optionally \code{dset_column}.
 #' @param ... Option overrides; see \code{pz.options()}.
 #' @param .opts Internal resolved options object.
-#' @return A list containing named shrunken estimates (\code{pheno}), posterior
-#'   standard deviations (\code{sd}), and a table with taxon IDs (\code{tbl}).
+#' @return A list containing named estimates (\code{pheno}), standard errors
+#'   (\code{sd}), and a table with taxon IDs (\code{tbl}). With
+#'   \code{use_ashr=TRUE}, estimates and errors are replaced by posterior means
+#'   and posterior standard deviations.
 #'   These describe species phenotypes, rather than gene-association p-values.
 #' @seealso \code{\link{pz.options}}, \code{\link{phylogenize}}
 #' @examples
@@ -1547,13 +1569,8 @@ ashr.diff.abund <- function(abd.meta,
                             "should be reported as a bug."))
         } 
     }
-    ancom_ash <- ash_wrapper(dplyr::pull(ancom_results_tbl,
-					 !!(lfc_col),
-					 name=taxon),
-			     dplyr::pull(ancom_results_tbl,
-					 !!(se_col),
-					 name=taxon))
-    sample_ashr <- tibble::as_tibble(ancom_ash$result, rownames = "species")
+    sample_pheno <- dplyr::pull(ancom_results_tbl, !!lfc_col, name=taxon)
+    sample_sd <- dplyr::pull(ancom_results_tbl, !!se_col, name=taxon)
     
   } else if (M == "maaslin2") {
       
@@ -1585,23 +1602,13 @@ ashr.diff.abund <- function(abd.meta,
           any(is.na(maaslin_results_tbl$stderr))) {
           pz.error("Error: Missing values found in coef or stderr columns.")
       }
-      maaslin_ash <- ash_wrapper(dplyr::pull(maaslin_results_tbl,
-                       coef,
-                       name=feature),
-                               dplyr::pull(maaslin_results_tbl,
-                                           stderr,
-                                           name=feature))
-      sample_ashr <- tibble::as_tibble(maaslin_ash$result, rownames = "species")
+      sample_pheno <- dplyr::pull(maaslin_results_tbl, coef, name=feature)
+      sample_sd <- dplyr::pull(maaslin_results_tbl, stderr, name=feature)
   } else if (M == "aldex3") {
 
       aldex_results_tbl <- fit_aldex3_abundance(abd.meta$mtx, named_metadata, .opts=opts)
-      aldex_ash <- ash_wrapper(dplyr::pull(aldex_results_tbl,
-                                           coef,
-                                           name=feature),
-                               dplyr::pull(aldex_results_tbl,
-                                           stderr,
-                                           name=feature))
-      sample_ashr <- tibble::as_tibble(aldex_ash$result, rownames = "species")
+      sample_pheno <- dplyr::pull(aldex_results_tbl, coef, name=feature)
+      sample_sd <- dplyr::pull(aldex_results_tbl, stderr, name=feature)
   } else {
       pz.error(
           paste0(
@@ -1610,15 +1617,10 @@ ashr.diff.abund <- function(abd.meta,
           )
       )
   }
-  sample_pheno <- sample_ashr %>%
-    dplyr::select(species, PosteriorMean) %>%
-    tibble::deframe()
-  sample_sd <- sample_ashr %>%
-    dplyr::select(species, PosteriorSD) %>%
-    tibble::deframe()
+  estimates <- shrink.phenotype.estimates(sample_pheno, sample_sd, .opts=opts)
   sample_pheno_tbl <- restore.diff.abund.taxon.names(
-      sample_pheno,
-      sample_sd,
+      estimates$pheno,
+      estimates$sd,
       rownames(abd.meta$mtx),
       rename_numeric=(M != "aldex3")
   )

@@ -2,7 +2,7 @@
 % Please edit documentation in R/plm-functions.R
 \name{ashr.diff.abund}
 \alias{ashr.diff.abund}
-\title{Calculate and shrink differential abundance estimates}
+\title{Calculate differential abundance estimates with optional shrinkage}
 \usage{
 ashr.diff.abund(abd.meta, ..., .opts = NULL)
 }
@@ -17,13 +17,17 @@ the sample IDs and columns selected by \code{sample_column},
 \item{.opts}{Internal resolved options object.}
 }
 \value{
-A list containing named shrunken estimates (\code{pheno}), posterior
-  standard deviations (\code{sd}), and a table with taxon IDs (\code{tbl}).
+A list containing named estimates (\code{pheno}), standard errors
+  (\code{sd}), and a table with taxon IDs (\code{tbl}). With
+  \code{use_ashr=TRUE}, estimates and errors are replaced by posterior means
+  and posterior standard deviations.
   These describe species phenotypes, rather than gene-association p-values.
 }
 \description{
 Estimate species differential abundance with ANCOMBC2, MaAsLin2, or ALDEx3,
-then apply adaptive shrinkage with AshR. Install your chosen method in the
+optionally applying adaptive shrinkage with ashr when \code{use_ashr=TRUE}.
+By default, retain the original estimates and standard errors.
+Install your chosen method in the
 same R environment as phylogenize before running this function.
 }
 \details{
@@ -36,6 +40,9 @@ Some particularly relevant options are:
   \item{which_envir}{String. Which environment are we contrasting?}
   \item{diff_abund_method}{String. Either "ANCOMBC2", "Maaslin2", or
   "ALDEx3" (case insensitive).}
+  \item{use_ashr}{Boolean. Apply adaptive shrinkage to estimates and return
+  posterior means and SDs instead of raw estimates and standard errors.
+  Default: FALSE.}
   \item{aldex3_scale}{For ALDEx3: "tss", "clr", a metadata column name,
   or positive measured abundances named by sample ID.}
   \item{aldex3_gamma}{Scale uncertainty SD in log2 units. Default 0.5;
@@ -70,7 +77,7 @@ ALDEx3 requires raw, nonnegative integer counts and ALDEx3 >= 1.4.0.
   categorical dataset term. Custom formulas and random effects are not
   exposed. The design must have full rank and residual degrees of freedom.
 
-  Before adaptive shrinkage, each feature's Monte Carlo estimates are
+  Each feature's Monte Carlo estimates are
   approximated by a normal distribution with the same mean and total variance:
   mean(within-fit SE squared) plus the variance of draw-specific estimates.
   This propagates sampling and scale variation into the phenotype uncertainty.
