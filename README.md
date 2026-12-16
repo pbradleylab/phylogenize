@@ -1,4 +1,4 @@
-# Phylogenize2 (v2.0.4)
+# Phylogenize2 (v2.1.4)
 
 Welcome! Phylogenize2 helps you connect microbial genes to environments while
 accounting for the evolutionary relationships between microbes. Starting with
@@ -16,7 +16,7 @@ are also available. The method is described in our
 [bioRxiv preprint](https://www.biorxiv.org/content/10.64898/2026.07.15.738685)
 (Kananen et al., 2026).
 
-This guide describes the current source checkout, version 2.0.4. If you are
+This guide describes the current source checkout, version 2.1.4. If you are
 upgrading an older installation, check its version and follow the source
 installation instructions below to use the implementation in this repository.
 
@@ -40,13 +40,15 @@ Create an environment with the [Bioconda package](https://bioconda.github.io/rec
 
 ```bash
 conda create -n phylogenize -c conda-forge -c bioconda \
-  --strict-channel-priority 'phylogenize>=2.0.4'
+  --strict-channel-priority 'phylogenize>=2.1.4'
 conda activate phylogenize
 Rscript -e 'library(phylogenize); packageVersion("phylogenize")'
 ```
 
 You can replace `conda` with `mamba` in the create command. For later sessions,
 run `conda activate phylogenize` before starting R or running an R script.
+If 2.1.4 is not yet available through Bioconda, create the environment with the
+latest available package, then install the source checkout as described below.
 
 ### Install the current source checkout
 
