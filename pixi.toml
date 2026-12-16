@@ -3,7 +3,7 @@ authors = ["Patrick Bradley <bradley.720@osu.edu>"]
 channels = ["conda-forge", "bioconda"]
 name = "phylogenize"
 platforms = ["linux-64"]
-version = "2.1.4"
+version = "2.1.5"
 
 [tasks]
 
