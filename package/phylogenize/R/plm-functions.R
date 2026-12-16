@@ -1260,6 +1260,21 @@ shrink.phenotype.estimates <- function(estimates, standard_errors, .opts=NULL) {
     if (!is.logical(use_ashr) || length(use_ashr) != 1 || is.na(use_ashr)) {
         pz.error("use_ashr must be TRUE or FALSE", .opts=opts)
     }
+    usable <- is.finite(estimates) & is.finite(standard_errors)
+    if (any(!usable)) {
+        pz.message(paste0("  .....Excluding ", sum(!usable),
+                          " species with non-finite phenotype estimates or standard errors"),
+                   .opts=opts)
+        pz.message(paste0("  ..........Excluded species: ",
+                          paste(names(estimates)[!usable], collapse=", ")),
+                   level=2, .opts=opts)
+    }
+    if (!any(usable)) {
+        pz.error("No finite phenotype estimates and standard errors remain",
+                 .opts=opts)
+    }
+    estimates <- estimates[usable]
+    standard_errors <- standard_errors[usable]
     if (!use_ashr) {
         return(list(pheno=estimates, sd=standard_errors))
     }
@@ -1455,6 +1470,11 @@ restore.diff.abund.taxon.names <- function(sample_pheno, sample_sd, original_nam
 #'   approximated by a normal distribution with the same mean and total variance:
 #'   mean(within-fit SE squared) plus the variance of draw-specific estimates.
 #'   This propagates sampling and scale variation into the phenotype uncertainty.
+#'
+#'   Species with non-finite estimates or standard errors are excluded before
+#'   optional shrinkage, under either setting of \code{use_ashr}. The abundance
+#'   workflow prunes their tree tips and gene-matrix columns and reapplies the
+#'   minimum-species and gene-presence requirements to the retained species.
 #'
 #' @param abd.meta A list with \code{mtx}, a taxon-by-sample abundance matrix
 #'   with row and column names, and \code{metadata}, a data frame containing

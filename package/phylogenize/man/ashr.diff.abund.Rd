@@ -81,6 +81,11 @@ ALDEx3 requires raw, nonnegative integer counts and ALDEx3 >= 1.4.0.
   approximated by a normal distribution with the same mean and total variance:
   mean(within-fit SE squared) plus the variance of draw-specific estimates.
   This propagates sampling and scale variation into the phenotype uncertainty.
+
+  Species with non-finite estimates or standard errors are excluded before
+  optional shrinkage, under either setting of \code{use_ashr}. The abundance
+  workflow prunes their tree tips and gene-matrix columns and reapplies the
+  minimum-species and gene-presence requirements to the retained species.
 }
 \examples{
 if (requireNamespace("ALDEx3", quietly=TRUE) &&

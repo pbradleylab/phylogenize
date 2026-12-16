@@ -2,7 +2,7 @@
 % Please edit documentation in R/calc-phenotypes.R
 \name{retain.observed.taxa}
 \alias{retain.observed.taxa}
-\title{Modify trees to retain only observed taxa (for use with specificity only).}
+\title{Retain observed species with finite phenotypes in trees.}
 \usage{
 retain.observed.taxa(trees, phenotype, phenoP, mapped.observed)
 }
@@ -19,5 +19,5 @@ retain.observed.taxa(trees, phenotype, phenoP, mapped.observed)
 An updated list of tree objects.
 }
 \description{
-Modify trees to retain only observed taxa (for use with specificity only).
+Retain observed species with finite phenotypes in trees.
 }
