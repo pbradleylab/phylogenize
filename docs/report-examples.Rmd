@@ -1,0 +1,115 @@
+---
+title: "Phylogenize report examples"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    self_contained: true
+    mathjax: null
+---
+
+```{r setup, include=FALSE}
+if (!exists("ring_widgets")) stop("Build this gallery with scripts/generate-report-examples.R")
+knitr::opts_chunk$set(echo=FALSE, warning=FALSE, message=FALSE)
+```
+
+These examples use **48 simulated species in two fictional families**, with six
+synthetic genes per family. Figures and statistics are generated with the same
+plotting, phylogenetic modeling, and significance functions used by the reports.
+They illustrate the output format and do not represent biological findings.
+This gallery contains all its plot data and JavaScript and can be opened locally
+without an R session or internet connection.
+
+# Global report: phenotype distribution
+
+`render_core_report()` shows how phenotypes vary within each modeled taxon.
+This example displays the distribution of logit-transformed prevalence, the
+scale used for modeling. These density plots are static in the report.
+
+```{r distributions, fig.width=10, fig.height=4}
+distributions[[1]]
+```
+
+# Global report: phenotype tree
+
+Branches show the species' phylogenetic relationships. Tips are colored by the
+phenotype used in the analysis. In this prevalence example, darker tips indicate
+lower prevalence and orange tips indicate higher prevalence.
+
+**Try it:** hover over tips for labels, drag to zoom, and double-click to reset.
+The toolbar offers additional zoom and image-export controls. Tip labels show
+logit-transformed prevalence values.
+
+```{r phenotype_tree}
+phenotype_widget
+```
+
+# Global report: gene association heatmap
+
+The phenotype tree appears beside gene-presence tiles. Columns represent
+significant genes, and rows align with species tips. Colored tiles indicate
+presence; white tiles indicate absence. Genes with similar presence patterns
+are grouped together. This heatmap is static in the report.
+
+```{r heatmap, fig.width=10, fig.height=7, dpi=130}
+heatmap_plot
+```
+
+# Focused gene report: double-ring profiles
+
+`render_gene_report()` creates these profiles for chosen genes, families, or
+significant annotation matches. The inner ring shows phenotype (here, prevalence
+as a percentage); the outer ring shows gene presence in black and absence in
+white. Each profile includes the model effect, adjusted q-value, relative PD,
+and carrier count.
+
+**Try it:** hover over species tips for phenotype and gene-presence details.
+Use the plot toolbar to activate zoom, then drag or scroll within a plot.
+The examples below show positive and negative associations in the same family.
+
+## Positive association
+
+```{r positive_gene}
+ring_widgets[[1]]
+```
+
+## Negative association
+
+```{r negative_gene}
+ring_widgets[[2]]
+```
+
+# Focused gene report: matching genes
+
+The focused report includes a searchable table and a CSV export. `relative_pd`
+measures the branch length connecting gene-bearing species relative to the
+total tree length; `fraction_present` gives the fraction of species carrying
+the gene. `significant` records whether a gene passed the run's significance
+filters, while `selected` records whether it passed the plot filters.
+
+**Try it:** sort by clicking a column heading, filter with the boxes above each
+column, or use the table's export buttons.
+
+```{r matching_genes}
+phylogenize::getClinDT(gene_data)
+```
+
+# Generate reports for your results
+
+Use the saved core object from your own analysis:
+
+```{r usage, eval=FALSE, echo=TRUE}
+core <- readRDS("output/core_output.rds")
+render_core_report(core, out_dir="output", output_file="global.html")
+render_gene_report(core, families="YOUR_FAMILY", out_dir="output",
+                   output_file="family.html")
+render_gene_report(core, genes="YOUR_GENE_ID", out_dir="output",
+                   output_file="gene.html")
+render_gene_report(core, keywords=c("transport", "kinase"), out_dir="output",
+                   output_file="annotations.html")
+```
+
+The full focused report also provides plot search, pagination, and PNG/SVG/PDF
+downloads. Keep its generated plot folder beside the HTML when sharing it.
+This gallery embeds a small selection of figures in a single HTML file for
+convenient viewing.

@@ -7,12 +7,15 @@
 read.abd.metadata(..., .opts = NULL)
 }
 \arguments{
+\item{...}{Option overrides; see \code{\link{pz.options}}.}
+
 \item{.opts}{Internal resolved options object.}
 }
 \value{
 A list with components \code{mtx} and \code{metadata}, corresponding
-    to a sparse binary presence/absence matrix (see \code{Matrix} package)
-    and a metadata data frame.
+    to a sparse taxon-by-sample matrix and an aligned metadata data frame.
+    Abundance and POMS analyses preserve count values. Other workflows
+    convert abundances to presence/absence after harmonizing samples.
 }
 \description{
 Read in abundance and metadata, either as one BIOM-format file or as two
@@ -30,7 +33,7 @@ This function resolves options from \code{pz.options()} defaults
     dataset annotations.}
   \item{input_format}{String. Whether to look for tabular or BIOM-formatted
     data ("tabular" or "biom").}
-  \item{type}{String. Type of data to use, either "midas" (shotgun) or "16S"
-    (amplicon).}
+  \item{type_16S}{Boolean. Map ASV DNA sequences to reference species when
+    TRUE. Choose which_16s_method explicitly for 16S input. Default: FALSE.}
 }
 }

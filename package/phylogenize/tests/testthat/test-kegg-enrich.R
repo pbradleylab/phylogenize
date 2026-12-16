@@ -113,6 +113,7 @@ test_that("KEGG enrichment passes taxon-specific tested backgrounds", {
     )
 
     expect_s3_class(out, "tbl_df")
+    expect_equal(out$enr.estimate, rep(2, 4))
     expect_equal(
         seen$backgrounds,
         list(
@@ -122,4 +123,32 @@ test_that("KEGG enrichment passes taxon-specific tested backgrounds", {
             c("K00003", "K00004")
         )
     )
+})
+
+test_that("KEGG enrichment handles no eligible significant genes without errors", {
+    signs <- list(TaxonA=c(g1=1, g2=-1, unmapped=1))
+    pid_to_ko <- tibble::tibble(
+        gene=c("g1", "g2"),
+        accession=c("K00001", "K00002")
+    )
+    testthat::local_mocked_bindings(
+        enrich_downloaded_KEGG=function(...) {
+            stop("Enrichment must not run without eligible KEGG genes")
+        },
+        .package="phylogenize"
+    )
+
+    for (genes in list(character(), "g2", "unmapped")) {
+        expect_message(
+            out <- multi.kegg.enrich(
+                list(TaxonA=list(strong=genes)),
+                signs,
+                pid_to_ko,
+                kegg_pw=list(),
+                kegg_mod=list()
+            ),
+            NA
+        )
+        expect_null(out)
+    }
 })

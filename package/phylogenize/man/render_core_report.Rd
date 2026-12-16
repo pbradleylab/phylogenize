@@ -2,7 +2,7 @@
 % Please edit documentation in R/invoke.R
 \name{render_core_report}
 \alias{render_core_report}
-\title{Render a report from core phylogenize results}
+\title{Render a report from saved phylogenize results}
 \usage{
 render_core_report(
   core,
@@ -16,31 +16,62 @@ render_core_report(
 )
 }
 \arguments{
-\item{core}{Output from \code{phylogenize_core()}.}
+\item{core}{Output from `phylogenize_core()` (a named list; see
+`?phylogenize_core`).}
 
-\item{output_file}{Path or file name for the resulting HTML file.}
+\item{output_file}{HTML filename. Its basename is written inside
+\code{out_dir}; use \code{out_dir} to choose the destination directory.}
 
-\item{report_input}{Report template to knit.}
+\item{report_input}{Optionally specify which notebook to knit (useful for
+testing).}
 
-\item{do_cache}{Turn on or off R Markdown caching.}
+\item{do_cache}{Turn on or off R Markdown caching. Default: FALSE.}
 
 \item{reset_after}{Deprecated compatibility argument; report options are
 resolved locally.}
 
-\item{verbose}{Print resolved options before rendering?}
+\item{verbose}{Print resolved options before rendering.}
 
-\item{...}{Option overrides applied over options stored in \code{core}.}
+\item{...}{Other options to override options in `core`.}
 
 \item{.opts}{Internal resolved options object.}
 }
 \value{
-The path returned by \code{rmarkdown::render()}.
+The path to the rendered HTML report.
 }
 \description{
-Render an interactive report from a \code{phylogenize_core()} result object.
+Create an interactive HTML report from a result object returned by
+\code{phylogenize()} or \code{phylogenize_core()}. Read a saved RDS with
+\code{readRDS()} before passing it here.
 }
 \details{
-This function renders from options stored in \code{core$options} plus any
-overrides supplied through \code{...}; it does not mutate \code{pz.options()}
-during rendering.
+This function renders from options stored in \code{core$options}
+  plus any overrides supplied through \code{...}; it does not mutate
+  \code{pz.options()} during rendering.
+  The main HTML includes a taxon selector that filters plots and summary
+  tables locally in the browser. Readers can select multiple taxa or restore
+  all taxa without rerunning the analysis. Full output files retain all taxa.
+  The \code{gene-pd.csv} export counts any positive gene value as presence
+  by default (\code{gene_pd_min_frac=0}). Set
+  \code{gene_pd_sort_by="relative_pd"} to sort all significant gene rows by
+  descending PD across all taxa and effect directions, or choose another
+  exported column such as \code{"n_present"}, \code{"fraction_present"}, or
+  \code{"q.value"}. \code{gene_pd_decreasing=TRUE} is the default; set it to
+  \code{FALSE} for ascending order. Missing values appear last in either
+  direction. \code{gene_pd_sort_by=NULL} preserves the original taxon,
+  effect direction, and q-value ordering. These options apply to the main
+  report's PD CSV. The significance cutoff applies to q-values separately
+  from the gene-matrix presence threshold.
+}
+\examples{
+\dontrun{
+core <- readRDS("core_output.rds")
+# Count any positive gene value and rank significant genes by decreasing PD.
+render_core_report(core, out_dir="output/pd",
+                   gene_pd_min_frac=0, gene_pd_sort_by="relative_pd",
+                   gene_pd_decreasing=TRUE)
+# Sort another CSV column in ascending order.
+render_core_report(core, out_dir="output/qvalue",
+                   gene_pd_sort_by="q.value", gene_pd_decreasing=FALSE)
+}
 }

@@ -4,7 +4,7 @@
 \alias{plot.pheno.distributions}
 \title{Plot distributions of a phenotype across taxa.}
 \usage{
-\method{plot}{pheno.distributions}(phenotype, pz.db, ..., .opts = NULL)
+\method{plot}{pheno.distributions}(phenotype, pz.db, ..., combine = TRUE, .opts = NULL)
 }
 \arguments{
 \item{.opts}{Internal resolved options object.}
@@ -12,9 +12,13 @@
 \item{phenotype}{A named vector with the phenotype values for each species.}
 
 \item{pz.db}{A database containing a \code{taxonomy} and \code{trees}.}
+
+\item{combine}{Combine up to six taxa per page. If FALSE, return one named
+plot per taxon for individually filterable report panels.}
 }
 \value{
-A ggplot object with the phenotype distribution plotted per taxon.
+A list of phenotype distribution plots. With \code{combine=FALSE},
+plots are named by taxon; otherwise they are grouped into pages of up to six.
 }
 \description{
 Some particularly relevant options are:

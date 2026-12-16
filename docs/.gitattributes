@@ -1,0 +1,2 @@
+# Review the gallery source and generator instead of bundled widget libraries.
+report-examples.html -diff linguist-generated=true

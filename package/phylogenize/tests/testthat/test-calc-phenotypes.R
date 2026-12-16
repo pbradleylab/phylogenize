@@ -138,7 +138,7 @@ test_that("provided phenotype input is validated before use", {
     )
 })
 
-test_that("provided phenotype shrinkage input is validated before use", {
+test_that("provided estimates and standard errors are validated before use", {
     old_opts <- pz.options()
     on.exit(do.call(pz.options, old_opts), add=TRUE)
 
@@ -186,6 +186,41 @@ test_that("provided phenotype shrinkage input is validated before use", {
         calculate_provided(bad_stderr_file),
         "standard errors must be"
     )
+})
+
+test_that("provided estimates retain uncertainty unless ashr is enabled", {
+    fixture <- calc_phenotype_fixture()
+    phenotype_file <- tempfile(fileext=".tsv")
+    writeLines(c("species\testimate\tstderr", "s3\t3\t0.3",
+                 "s1\t1\t0.1", "s2\t2\t0.2"), phenotype_file)
+    opts <- pz.resolve.options(which_phenotype="provided",
+        phenotype_file=phenotype_file, treemin=2, error_to_file=FALSE, verbosity=0)
+    testthat::local_mocked_bindings(
+        ash_wrapper=function(...) stop("ashr should be disabled"),
+        .package="phylogenize")
+    observed <- calculate_phenotypes(fixture$abd.meta, fixture$pz.db, .opts=opts)
+    expect_equal(observed$phenotype, c(s3=3, s1=1, s2=2))
+    expect_equal(observed$pheno_sd, c(s3=0.3, s1=0.1, s2=0.2))
+
+    testthat::local_mocked_bindings(
+        ash_wrapper=function(m, s) {
+            list(result=data.frame(PosteriorMean=m/2, PosteriorSD=s/2,
+                                    row.names=names(m)))
+        }, .package="phylogenize")
+    shrunken <- calculate_phenotypes(fixture$abd.meta, fixture$pz.db,
+                                     use_ashr=TRUE, .opts=opts)
+    expect_equal(shrunken$phenotype, observed$phenotype/2)
+    expect_equal(shrunken$pheno_sd, observed$pheno_sd/2)
+
+    writeLines(c("species\tphenotype", "s1\t1", "s2\t2", "s3\t3"),
+               phenotype_file)
+    testthat::local_mocked_bindings(
+        ash_wrapper=function(...) stop("two-column phenotypes must bypass ashr"),
+        .package="phylogenize")
+    direct <- calculate_phenotypes(fixture$abd.meta, fixture$pz.db,
+                                   use_ashr=TRUE, .opts=opts)
+    expect_equal(direct$phenotype, c(s1=1, s2=2, s3=3))
+    expect_null(direct$pheno_sd)
 })
 
 test_that("specificity prior files are resolved and validated", {

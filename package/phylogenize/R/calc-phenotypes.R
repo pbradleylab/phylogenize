@@ -71,6 +71,44 @@ data_to_phenotypes <- function(save_data=FALSE, ..., .opts=NULL) {
                                             phenotype_results$phenotype,
                                             phenotype_results$phenoP,
                                             phenotype_results$mapped.observed)
+        if (opts('which_phenotype') == "abundance" &&
+            tolower(opts('core_method')) != "poms") {
+            # Apply these filters to the database returned to regression and
+            # plotting, using only species with usable abundance phenotypes.
+            tree_sizes <- vapply(pz.db$trees, function(tr) length(tr$tip.label), 1L)
+            for (tx in names(tree_sizes)[tree_sizes < opts('treemin')]) {
+                pz.message(paste0("  .....Skipping ", tx, ": ", tree_sizes[[tx]],
+                                  " usable species; treemin=", opts('treemin')),
+                           .opts=opts)
+            }
+            pz.db$trees <- pz.db$trees[tree_sizes >= opts('treemin')]
+            changed <- vapply(names(pz.db$trees), function(tx) {
+                !identical(pz.db$trees[[tx]]$tip.label,
+                           colnames(pz.db$gene.presence[[tx]]))
+            }, logical(1))
+            changed_taxa <- names(pz.db$trees)[changed]
+            filtered_genes <- if (length(changed_taxa) > 0) {
+                above_minimum_genes(pz.db$gene.presence[changed_taxa],
+                                    pz.db$trees[changed_taxa], .opts=opts)
+            } else list()
+            pz.db$gene.presence <- c(
+                pz.db$gene.presence[names(pz.db$trees)[!changed]],
+                filtered_genes)
+            taxa <- intersect(names(pz.db$trees), names(pz.db$gene.presence))
+            pz.db$trees <- pz.db$trees[taxa]
+            pz.db$gene.presence <- pz.db$gene.presence[taxa]
+            if (length(taxa) == 0) {
+                pz.error("No taxa remain after filtering to usable abundance phenotypes",
+                         .opts=opts)
+            }
+            phenotype_results$phenotype <- clean.pheno(
+                phenotype_results$phenotype, pz.db)
+            phenotype_results$pheno_sd <- phenotype_results$pheno_sd[
+                names(phenotype_results$phenotype)]
+            phenotype_results$mapped.observed <- intersect(
+                phenotype_results$mapped.observed,
+                names(phenotype_results$phenotype))
+        }
         pz.db$species <- lapply(pz.db$trees, function(x) x$tip.label)
         pz.db$ntaxa <- length(pz.db$trees)
         pz.message(paste0(
@@ -262,7 +300,7 @@ calculate_phenotypes <- function(abd.meta, pz.db, ..., .opts=NULL) {
                 }
                 names(phenotype_values) <- phenotype_ids
                 phenotype <- phenotype_values
-            } else { # perform shrinkage on the provided values w/ their stderrs
+            } else { # read estimates and optionally shrink using their standard errors
                 required_pheno_columns <- c("estimate", "stderr")
                 missing_pheno_columns <- setdiff(required_pheno_columns,
                                                  names(p_tbl))
@@ -272,7 +310,6 @@ calculate_phenotypes <- function(abd.meta, pz.db, ..., .opts=NULL) {
                         paste(missing_pheno_columns, collapse=", ")
                     ), .opts=opts)
                 }
-                pz.message("  ..........Running shrinkage on provided phenotype")
                 p_est <- suppressWarnings(as.numeric(p_tbl[["estimate"]]))
                 p_se <- suppressWarnings(as.numeric(p_tbl[["stderr"]]))
                 if (any(is.na(p_est))) {
@@ -298,15 +335,9 @@ calculate_phenotypes <- function(abd.meta, pz.db, ..., .opts=NULL) {
                 }
                 names(p_est) <- phenotype_ids
                 names(p_se) <- phenotype_ids
-                ashr_res <- ash_wrapper(p_est, p_se)
-                phenotype <- ashr_res$result %>%
-                    tibble::as_tibble(rownames="species") %>%
-                    dplyr::select(species, PosteriorMean) %>%
-                    tibble::deframe()
-                pheno_sd <- ashr_res$result %>%
-                    tibble::as_tibble(rownames = "species") %>%
-                    dplyr::select(species, PosteriorSD) %>%
-                    tibble::deframe()
+                estimates <- shrink.phenotype.estimates(p_est, p_se, .opts=opts)
+                phenotype <- estimates$pheno
+                pheno_sd <- estimates$sd
             }
             phenoP <- 0
         } else if (opts("which_phenotype") == "abundance") {
@@ -366,7 +397,8 @@ pheno_nonzero_var <- function(phenotype,taxa) {
     vapply(taxa,
            function(tx) {
                p <- phenotype[intersect(names(phenotype),tx)]
-               return((var(p) > 0))
+               p <- p[is.finite(p)]
+               length(p) > 1 && isTRUE(var(p) > 0)
            },
            TRUE)
 }
@@ -387,7 +419,7 @@ clean.pheno <- function(phenotype, pz.db) {
 }
 
 
-#' Modify trees to retain only observed taxa (for use with specificity only).
+#' Retain observed species with finite phenotypes in trees.
 #'
 #' @param trees A list of tree objects.
 #' @param phenotype A named vector giving the phenotype for each taxon ID.
@@ -396,9 +428,15 @@ clean.pheno <- function(phenotype, pz.db) {
 #' @return An updated list of tree objects.
 #' @export
 retain.observed.taxa <- function(trees, phenotype, phenoP, mapped.observed) {
+    usable <- intersect(mapped.observed,
+                        names(phenotype)[is.finite(phenotype)])
     trees <- lapply(trees, function(tr) {
-        keep.tips(tr, shared.tree.tips(tr, mapped.observed))
+        tips <- shared.tree.tips(tr, usable)
+        if (length(tips) == 0) return(NULL)
+        keep.tips(tr, tips)
     })
+    trees <- Filter(function(tr) !is.null(tr), trees)
+    if (length(trees) == 0) return(trees)
     n.not.prior <- sapply(trees, function(tr) {
         sum(shared.named.values(phenotype, tr$tip.label) != phenoP)
     })

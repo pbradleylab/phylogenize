@@ -2,16 +2,17 @@
 % Please edit documentation in R/options.R
 \name{set_data_internal}
 \alias{set_data_internal}
-\title{Set data directory to internal}
+\title{Use the installed package's reference database directory}
 \usage{
 set_data_internal(fail = FALSE, startup = FALSE)
 }
 \arguments{
-\item{fail}{Boolean. If TRUE, set_data_internal will not attempt to download
-and install data from Figshare if it is missing.}
+\item{fail}{Compatibility argument; currently unused.}
 
 \item{startup}{Boolean. Is this function being called by .onLoad?}
 }
 \description{
-Set data directory to internal
+Read the installed databases.csv index and set data_dir to its directory
+when no data directory has already been selected. Reference files are
+downloaded separately; this helper does not download or install them.
 }

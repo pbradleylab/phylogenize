@@ -31,6 +31,23 @@ test_that("resolved option objects remain isolated from later global changes", {
     expect_equal(pz.options("out_dir"), "global-run")
 })
 
+test_that("older saved options receive new defaults without changing saved values", {
+    saved <- pz.resolve.options(out_dir="saved-output", gene_min_frac=0.75)
+    old_values <- saved()
+    old_values[c("gene_pd_min_frac", "gene_pd_sort_by", "gene_pd_decreasing")] <- NULL
+    saved <- settings::options_manager(.list=old_values)
+
+    opts <- pz.resolve.options(.opts=saved)
+    expect_equal(opts("out_dir"), "saved-output")
+    expect_equal(opts("gene_min_frac"), 0.75)
+    expect_equal(opts("gene_pd_min_frac"), 0)
+    expect_true(opts("gene_pd_decreasing"))
+    expect_null(opts("gene_pd_sort_by"))
+    expect_false("gene_pd_min_frac" %in% names(saved()))
+    opts <- pz.resolve.options(gene_pd_sort_by="relative_pd", .opts=saved)
+    expect_equal(opts("gene_pd_sort_by"), "relative_pd")
+})
+
 test_that("packaged database index loads without readr warnings", {
     old_opts <- pz.options()
     on.exit(do.call(pz.options, old_opts), add=TRUE)
